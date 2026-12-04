@@ -70,10 +70,10 @@ function New-SuiteRow {
 
 # ---- suite.json upsert：读桶根 -> 按 mod 原地替换/追加（保留其他行原字段与顺序）-> 写临时文件 -> coscli cp 回桶根 ----
 function Upsert-SuiteRow {
-    param($Row)
+    param($Row, [string]$SuiteUrl = ($cosBase + '/suite.json'), [string]$CosObject = 'cos://sl/suite.json', [switch]$EnsureV2)
     $suite = $null
     try {
-        $suite = Read-CosJson ($cosBase + '/suite.json')
+        $suite = Read-CosJson $SuiteUrl
     } catch {
         $ex = $_.Exception
         $is404 = ($ex -is [Net.WebException]) -and $ex.Response -and ($ex.Response.StatusCode -eq [Net.HttpStatusCode]::NotFound)
@@ -92,11 +92,14 @@ function Upsert-SuiteRow {
     }
     if (-not $hit) { $mods = @($mods + $Row) }
     if ($suite -and $suite.PSObject.Properties['mods']) { $suite.mods = $mods; $out = $suite }
+    elseif ($EnsureV2) { $out = [ordered]@{ schema = 2; generatedAt = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds(); mods = $mods } }
     else { $out = [ordered]@{ mods = $mods } }   # 顶层缺 mods 时 PS5.1 对不存在属性赋值抛语句级错，从空表重建
-    $temp = Join-Path $env:TEMP 'suite.json'
+    $temp = Join-Path $env:TEMP ('suite_' + [Guid]::NewGuid().ToString('N') + '.json')
     [IO.File]::WriteAllText($temp, ($out | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding($false)))
-    & $coscli -c $cfg cp $temp 'cos://sl/suite.json'
-    if ($LASTEXITCODE -ne 0) { throw 'coscli upload suite.json failed' }
+    try {
+        & $coscli -c $cfg cp $temp $CosObject
+        if ($LASTEXITCODE -ne 0) { throw 'coscli upload suite.json failed' }
+    } finally { Remove-Item -LiteralPath $temp -ErrorAction SilentlyContinue }
 }
 
 # ---- 版本台账过滤：只保留桶内 mods/<Mod>/ 实际存在的 asset 行（含刚上传的新 zip；防僵尸版本），
@@ -126,4 +129,50 @@ function Upload-File {
     param([string]$LocalPath, [string]$CosObjectPath)
     & $coscli -c $cfg cp $LocalPath $CosObjectPath
     if ($LASTEXITCODE -ne 0) { throw ('coscli upload failed: ' + $CosObjectPath) }
+}
+
+function Get-PreviewKeyHash {
+    $keyPath = Join-Path $PSScriptRoot 'secrets\preview-key.txt'
+    if (-not (Test-Path $keyPath)) { throw ('预览秘钥文件不存在: ' + $keyPath + '（首次运行 stage.ps1 发预览时自动生成）') }
+    $key = [IO.File]::ReadAllText($keyPath, [Text.Encoding]::UTF8).Trim()
+    if (-not $key) { throw 'preview-key.txt 为空' }
+    return ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($key)))).Replace('-','').ToLowerInvariant()
+}
+
+function Get-PreviewRoot {
+    return ($cosBase + '/preview/' + (Get-PreviewKeyHash))
+}
+
+function Read-CosJsonOptional {
+    param([string]$Url)
+    try {
+        return (Read-CosJson $Url)
+    } catch {
+        $ex = $_.Exception
+        if (($ex -is [Net.WebException]) -and $ex.Response -and ($ex.Response.StatusCode -eq [Net.HttpStatusCode]::NotFound)) { return $null }
+        throw
+    }
+}
+
+function Remove-SuiteRow {
+    param([string]$Mod, [string]$SuiteUrl, [string]$CosObject)
+    if ([string]::IsNullOrWhiteSpace($SuiteUrl) -or [string]::IsNullOrWhiteSpace($CosObject)) { throw 'Remove-SuiteRow 须显式指定 -SuiteUrl 与 -CosObject' }
+    $suite = Read-CosJsonOptional $SuiteUrl
+    if (-not ($suite -is [pscustomobject])) { $suite = $null }
+    $mods = @()
+    if ($suite.mods) { $mods = @($suite.mods) }
+    $mods = @($mods | Where-Object { $_.mod -ne $Mod })
+    if ($suite -and $suite.PSObject.Properties['mods']) { $suite.mods = $mods; $out = $suite }
+    else { $out = [ordered]@{ mods = $mods } }
+    $temp = Join-Path $env:TEMP ('suite_' + [Guid]::NewGuid().ToString('N') + '.json')
+    [IO.File]::WriteAllText($temp, ($out | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding($false)))
+    try {
+        Upload-File $temp $CosObject
+    } finally { Remove-Item -LiteralPath $temp -ErrorAction SilentlyContinue }
+}
+
+function Remove-CosObject {
+    param([string]$CosObjectPath)
+    & $coscli -c $cfg rm $CosObjectPath
+    if ($LASTEXITCODE -ne 0) { throw ('coscli rm 失败: ' + $CosObjectPath) }
 }
