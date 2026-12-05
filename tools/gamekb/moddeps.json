@@ -434,6 +434,11 @@
         "type": "GameCore.HotUpdate.Battle.Logic.EndlessManager",
         "method": "Initialize",
         "params": 2
+      },
+      {
+        "type": "GameCore.HotUpdate.ConfigManager",
+        "method": "FindTowerDeviceRecipe",
+        "params": 1
       }
     ],
     "configFields": [
@@ -482,7 +487,280 @@
       "TagManager.GetTagKeys/RemoveTags/HasTag",
       "ReduxUI.State_Data_Talent.SurvivalPlanningIds",
       "BattleLogicWorld._ExploreManager.MapConfigId",
-      "GameEntrance.<EnterMain>d__0.MoveNext(0x2954C90)与ConfigManager.<Initialize>d__256.MoveNext(0x30A4E70) 均为禁挂锚点(2026-10-25/26两连实弹事故): HarmonyX detour挂async状态机MoveNext不可靠——d__256=装表中注入10Hz重试循环,d__0=启动序列卡死黑屏(进程/webview活,窗口黑,内存1.09GB卡死); 此类方法XMM非易失寄存器+栈保活状态机数据,蹦床不完整保存即静默损坏; 免巡检迁移动候补=装表后续体常规方法(GameSaveManager.Initialize类),须离线论证全调用方+作者批后才上机"
+      "GameEntrance.<EnterMain>d__0.MoveNext(0x2954C90)与ConfigManager.<Initialize>d__256.MoveNext(0x30A4E70) 均为禁挂锚点(2026-10-25/26两连实弹事故): HarmonyX detour挂async状态机MoveNext不可靠——d__256=装表中注入10Hz重试循环,d__0=启动序列卡死黑屏(进程/webview活,窗口黑,内存1.09GB卡死); 此类方法XMM非易失寄存器+栈保活状态机数据,蹦床不完整保存即静默损坏; 免巡检迁移动候补=装表后续体常规方法(GameSaveManager.Initialize类),须离线论证全调用方+作者批后才上机",
+      "DeviceRepairRule 改写 GlobalSetting TowerDeviceRepairHpPerUnit.Params3（追加本 mod 设备 99005 与派生等级行 99112..99155）; FindTowerDeviceRecipe postfix 派生行查不到配方时回退基础设备配方"
+    ]
+  },
+  "RedAlertTowers": {
+    "harmony": [
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.Furniture",
+        "method": "CanShowOnHit",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Show.FurnitureHeadBar",
+        "method": "ShowHp",
+        "params": 4
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Show.FurnitureHeadBar",
+        "method": "OnLogicUpdate",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.TowerCombatManager",
+        "method": "FireDevice",
+        "params": 3
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.TowerCombatManager",
+        "method": "ApplyZombieBite",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.TowerCombatManager",
+        "method": "GetDeviceBiteDamage",
+        "params": 2
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.Zombie",
+        "method": "TakeHpDamage",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.PowerManager",
+        "method": "ConsumeStoredPower",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.TowerDeviceComponent",
+        "method": "RecordFireConsumption",
+        "params": 2
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Show.TowerDefenseShowManager",
+        "method": "PlayStrikeFx",
+        "params": 3
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.BattleResource",
+        "method": "LoadGameObject",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.BattleResource",
+        "method": "LoadGameObject",
+        "params": 3
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.BattleResource",
+        "method": "LoadGameObject",
+        "params": 5
+      }
+    ],
+    "configFields": [
+      {
+        "accessor": "_Config_TowerDevice_Dict",
+        "rowType": "Config_TowerDevice",
+        "fields": [
+          "Attack",
+          "AttackInterval",
+          "AttackPriority",
+          "AttackRange",
+          "BurstCount",
+          "CounterDamage",
+          "ExclusiveCharacter",
+          "HitSlowRatio",
+          "HitSlowSeconds",
+          "ID",
+          "IsWalkThrough",
+          "MaxAttackers",
+          "MaxHitTargets",
+          "PowerCostPerHit",
+          "SelfDamagePerBite"
+        ]
+      },
+      {
+        "accessor": "_Config_Furniture_Dict",
+        "rowType": "Config_Furniture",
+        "fields": [
+          "ActionId",
+          "ActionPos",
+          "BagAcceptCategory",
+          "BagId",
+          "BagResName",
+          "ColdRate",
+          "CookFurnitureID",
+          "DefReduceCoeff",
+          "DemoTwoMode",
+          "Des",
+          "Des_Local",
+          "ElectricalFurnitureID",
+          "ElectricalType",
+          "FsmName",
+          "FurnitureDeadText",
+          "FurnitureDeadText_Local",
+          "FurnitureFunc",
+          "FurnitureHP",
+          "FurnitureHPMax",
+          "FurnitureLowHP",
+          "FurnitureLowHP_Local",
+          "FurniturePrice",
+          "FurnitureType",
+          "HeatOutput",
+          "ICON",
+          "ID",
+          "InCodex",
+          "InstallTime",
+          "IsElectrical",
+          "LootRandomCount",
+          "LootRandomGroupId",
+          "LootRandomGroupId_P1",
+          "LootRandomGroupId_P2",
+          "LootRandomGroupId_P3",
+          "LootRandomGroupId_P4",
+          "MoveFunc",
+          "Name",
+          "Name_Local",
+          "PawnPrice",
+          "PlantFurnitureID",
+          "PowerCost",
+          "PowerMode",
+          "PurchaseRewardSetId",
+          "RemoveFunc",
+          "RemoveGet",
+          "ResName",
+          "RestoreCoeff",
+          "RobotPlayerID",
+          "RotProductOverride",
+          "RotSourceSubCategory",
+          "ShopPage",
+          "ShowStorage",
+          "SlotType",
+          "Story",
+          "VaseCapacity",
+          "isAutoSilence",
+          "isFurnitureDead",
+          "isShowHP",
+          "isShowName"
+        ]
+      },
+      {
+        "accessor": "_Config_Item_Dict",
+        "rowType": "Config_Item",
+        "fields": [
+          "BurnValue",
+          "Burnable",
+          "CanBrew",
+          "CanCook",
+          "CanUsePeace",
+          "CantUse",
+          "CaptureExp",
+          "Category",
+          "ConditionSetId",
+          "CutProductId",
+          "DailyMax",
+          "DebuffPow",
+          "DemoTwoMode",
+          "FoodTag1",
+          "FoodTag2",
+          "FoodTag3",
+          "ID",
+          "IT_Discovery_Exp",
+          "IT_Rot_Threshold",
+          "Icon",
+          "InCodex",
+          "IsHighDemand",
+          "It_Rot_Product_Id",
+          "ItemDes1",
+          "ItemDes1_Local",
+          "ItemDes2",
+          "ItemDes2_Local",
+          "ItemFmodPath",
+          "ItemName",
+          "ItemName_Local",
+          "KeepWeightOnUse",
+          "Life",
+          "Model",
+          "OverdueDebuff",
+          "Plant",
+          "Plant_Fast",
+          "Prey_Rarity",
+          "RecommendType",
+          "RecommendWeight",
+          "Size",
+          "StackLimit",
+          "Story",
+          "SubCategory",
+          "TargetFurnitureID",
+          "Taste",
+          "TradeSellRate",
+          "TradeValue",
+          "Trap",
+          "UseAction",
+          "UseTimes",
+          "ValueDisplay1",
+          "ValueDisplay2",
+          "ValueDisplay3",
+          "ValueDisplay4",
+          "ValueDisplay5",
+          "VaseLife",
+          "VaseModel",
+          "VaseMoraleRate",
+          "WebIcon",
+          "WishPower",
+          "price",
+          "weight"
+        ]
+      },
+      {
+        "accessor": "_Config_ProductionList_Dict",
+        "rowType": "Config_ProductionList",
+        "fields": [
+          "DemoTwoMode",
+          "DiscountRate",
+          "FailedID",
+          "ID",
+          "InCodex",
+          "IsUseable",
+          "Level",
+          "LifeMin",
+          "MaterialList",
+          "NoteCategory",
+          "ProductID",
+          "ShopName",
+          "ShopName_Local",
+          "craft_level",
+          "defense_exp",
+          "discovery_exp",
+          "perfect_item_id",
+          "perfect_rate",
+          "show_level"
+        ]
+      },
+      {
+        "accessor": "_Config_DefenseLv_Dict",
+        "rowType": "Config_DefenseLv",
+        "fields": [
+          "Info_Local",
+          "unlock_recipes"
+        ]
+      },
+      {
+        "accessor": "_Config_GlobalSetting_Dict",
+        "rowType": "Config_GlobalSetting",
+        "fields": [
+          "Params3"
+        ]
+      }
+    ],
+    "nativeSigs": [],
+    "apis": [
+      "CoilLink 在档位变化时改写线圈配置行(99006) Attack 并调官方 TowerDeviceComponent.OnInit 重快照",
+      "PrismForward 在 TowerCombatManager.FireDevice prefix 内临时改写组件 Attack、finalizer 还原（每发，光棱塔 99007）；直调 Zombie.TakeHpDamage 结算扩散（对该方法只挂只读前缀 CoilHitCapturePatch / PrismHitCapturePatch，分别捕获线圈链电名单与光棱塔主目标，不改参数、不抢返回值）",
+      "DeviceBiteRule 改写 GlobalSetting TowerZombieAttackDevice.Params3（追加 99006/99007 的全部僵尸类型条目）",
+      "DeviceRepairRule 改写 GlobalSetting TowerDeviceRepairHpPerUnit.Params3（追加 99006/99007，每件回耐久取电锯 36004 的值）"
     ]
   },
   "SaveMgr": {
@@ -492,6 +770,98 @@
         "method": "CaptureDaySnapshot",
         "params": 1
       }
+    ]
+  },
+  "FurnitureRepack": {
+    "harmony": [
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.Furniture",
+        "method": "BuildPlanModeBtnDataList"
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.BagFurniture",
+        "method": "BuildBtnDataList",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.ReduxUI.Reducer_Web_SelectMenu",
+        "method": "HandleBtnClick",
+        "params": 4
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.AE_DropFurnitureRemoveGet",
+        "method": "Run",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.AE_DisableFurniture",
+        "method": "Run",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.ConfigManager",
+        "method": "InitTowerWaveRewardTiers"
+      }
+    ],
+    "configFields": [
+      {
+        "accessor": "_Config_FurnitureFunc_Dict",
+        "rowType": "Config_FurnitureFunc",
+        "fields": [
+          "ID",
+          "BtnName_Local",
+          "BtnTips_Local",
+          "BtnIcon",
+          "FuncType",
+          "ActionIds"
+        ]
+      },
+      {
+        "accessor": "_Config_Action_Dict",
+        "rowType": "Config_Action",
+        "fields": [
+          "ID",
+          "Name_Local",
+          "NameDoing_Local",
+          "WebIcon",
+          "EffectConfigID"
+        ]
+      },
+      {
+        "accessor": "_Config_Item_Dict",
+        "rowType": "Config_Item",
+        "fields": [
+          "ID",
+          "ItemName_Local",
+          "ItemDes2_Local",
+          "Category",
+          "TargetFurnitureID",
+          "Icon",
+          "WebIcon",
+          "price",
+          "TradeValue",
+          "UseAction"
+        ]
+      },
+      {
+        "accessor": "_Config_Furniture_Dict",
+        "rowType": "Config_Furniture",
+        "fields": [
+          "ID",
+          "Name_Local",
+          "SlotType",
+          "RemoveFunc",
+          "BagResName",
+          "ICON"
+        ]
+      }
+    ],
+    "nativeSigs": [],
+    "apis": [
+      "分流只认当前动作 ActionId==99402(克隆官方拆除 199 的注入行)：AE_DropFurnitureRemoveGet.Run prefix 跳过并返回 true(不掉材料)，AE_DisableFurniture.Run prefix 先发包裹再放行原版移除",
+      "功能行 99401/动作行 99402 点击时按需注入；合成包裹(物品 99400000+家具 id、拆封动作 100000000+物品 id，克隆官方 14005/100014005)在配置表就绪时一次注入，挂点 ConfigManager.InitTowerWaveRewardTiers——<Initialize>d__256.MoveNext 的最后一次调用、全游戏唯一调用方(0x301D420)的常规方法；不挂 d__256 本体(禁挂锚点)，离线论证全调用方见 FurnitureRepack/docs spec v2.4 §3.11，2026-12-05 作者确认保持现状，两局实机无黑屏/循环；该处保留 try/catch(作者批)",
+      "合成范围：RemoveFunc 非空、物品表里没有 TargetFurnitureID>0 的行指向它、BagResName 非空、SlotType≠0；启动注入不调 GetFurniturePackageItemIds(会把原版缓存表提前建好，其他 mod 晚注入的包裹行进不去)，点击时才查原版映射",
+      "Reducer_Web_SelectMenu.HandleBtnClick prefix：点到 99401 且未置灰时先调 Ac_CoreUI0_ExitPlanMode/Ac_CoreUI1_ExitPlanMode.SendAction(与原版拆除分支同样两步)，再放行原函数"
     ]
   }
 }

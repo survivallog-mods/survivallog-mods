@@ -55,9 +55,32 @@ function Read-SuiteOrEmpty {
     return $suite
 }
 
-# ---- suite.json 整体写回桶根（临时文件 + 上传，用后即删） ----
+# ---- 预览秘钥门槛（v2.5.0）：整套件只有一把秘钥，存本地 secrets\preview-key.txt（不入 git；作者发到粉丝群）。
+# 名单顶层 previewKeyHash = 秘钥去首尾空白后按 UTF-8 的 SHA-256 小写十六进制，面板据此判断玩家输入对不对
+# （只是门槛，挡住随手乱点的人，不是安全机制）。每次写名单都顺手刷新——改了秘钥文件，下一次发版/发预览即生效；
+# 要立刻生效跑 set-preview-key.ps1 -Publish。文件不存在 = 不写该字段 = 面板不接受任何秘钥（预览未开放）。 ----
+function Get-PreviewKeyHash {
+    $keyPath = Join-Path $PSScriptRoot 'secrets\preview-key.txt'
+    if (-not (Test-Path $keyPath)) { return $null }
+    $key = [IO.File]::ReadAllText($keyPath, [Text.Encoding]::UTF8).Trim()
+    if (-not $key) { return $null }
+    return ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($key)))).Replace('-', '').ToLowerInvariant()
+}
+
+function Set-SuitePreviewKeyHash {
+    param($Suite)
+    if (-not $Suite) { return }
+    $hash = Get-PreviewKeyHash
+    if (-not $hash) { return }
+    if ($Suite -is [System.Collections.Specialized.OrderedDictionary]) { $Suite['previewKeyHash'] = $hash }
+    elseif ($Suite.PSObject.Properties['previewKeyHash']) { $Suite.previewKeyHash = $hash }
+    else { $Suite | Add-Member -NotePropertyName previewKeyHash -NotePropertyValue $hash }
+}
+
+# ---- suite.json 整体写回桶根（临时文件 + 上传，用后即删；顺手刷新顶层 previewKeyHash） ----
 function Save-Suite {
     param($Suite)
+    Set-SuitePreviewKeyHash $Suite
     $temp = Join-Path $env:TEMP ('suite_' + [Guid]::NewGuid().ToString('N') + '.json')
     [IO.File]::WriteAllText($temp, ($Suite | ConvertTo-Json -Depth 8), (New-Object Text.UTF8Encoding($false)))
     try {
@@ -203,6 +226,7 @@ function Upsert-SuiteRow {
     if ($suite -and $suite.PSObject.Properties['mods']) { $suite.mods = $mods; $out = $suite }
     elseif ($EnsureV2) { $out = [ordered]@{ schema = 2; generatedAt = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds(); mods = $mods } }
     else { $out = [ordered]@{ mods = $mods } }   # 顶层缺 mods 时 PS5.1 对不存在属性赋值抛语句级错，从空表重建
+    Set-SuitePreviewKeyHash $out
     $temp = Join-Path $env:TEMP ('suite_' + [Guid]::NewGuid().ToString('N') + '.json')
     [IO.File]::WriteAllText($temp, ($out | ConvertTo-Json -Depth 8), (New-Object Text.UTF8Encoding($false)))
     try {

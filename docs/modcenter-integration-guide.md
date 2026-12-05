@@ -282,6 +282,7 @@ A：Tier 0 即可——面板显示为"仅启停"页（与套件的柜子直达/
 
 ```json
 {
+  "previewKeyHash": "e590e67b…",
   "mods": [
     {
       "mod": "EndlessGuard",
@@ -298,6 +299,7 @@ A：Tier 0 即可——面板显示为"仅启停"页（与套件的柜子直达/
 
 | 字段 | 必填 | 释义 |
 |---|---|---|
+| `previewKeyHash` | 否 | 预览秘钥的 SHA-256（整套件只有这一把秘钥，放在顶层；面板据此判断玩家输入对不对，只是门槛不是安全机制）。不写 = 预览未开放 |
 | `mod` | 是 | mod 标识 = 仓库名 = 桶内 `mods/` 下的目录名 |
 | `display` / `summary` | 否 | 中文名（缺省用 `mod`）/ 一句话简介 |
 | `versions` | 是（至少 1 行） | 版本，**新的在前** |
@@ -309,7 +311,7 @@ A：Tier 0 即可——面板显示为"仅启停"页（与套件的柜子直达/
 按约定推导、不写进数据的：包名 `SurvivalLog.<mod>_v<version>.zip`、下载地址 `<桶基址>/mods/<mod>/<包名>`、
 插件 GUID `com.local.survivallog.<小写 mod>`、dll `plugins/SurvivalLog.<mod>.dll`。
 
-面板规则：版本号旁的状态标识（`release` / `preview`，点击确认即切换）是 `release` 时 = 只认 `release` 版本，第一个正式版本就是「最新版」，全是预览版本的 mod 不显示；
+面板规则：版本号旁的状态标识（`release` / `preview`，点击切换；切到 `preview` 首次要输入秘钥、面板通过后会记住，秘钥变更后才需要重输；切回不用）是 `release` 时 = 只认 `release` 版本，第一个正式版本就是「最新版」，全是预览版本的 mod 不显示；
 开着 = `versions[0]` 是最新版，预览版本带「预览」标记。没有秘钥、没有校验。版本列表直接取条目的 `versions`（零请求）。
 
 **过渡期**：粉丝手里的旧版面板（≤2.4.0）只认旧格式（条目上的平铺字段 + 逐仓 `update.json` / `versions.json`），

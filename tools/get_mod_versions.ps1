@@ -8,7 +8,7 @@
 # The suite mods bundled by the installer (order = installer component order).
 # 2026-11-07 -BackpackExpand/-CabinetSize/-CabinetBurden (retired: merged into CabinetEverywhere v1.8.6).
 function Get-SuiteModList() {
-    return @('FridgeChill','QuickAction','CabinetEverywhere','UnlockHub','RobotSpeed','ModCenter','EndlessGuard','PlanPick','PreDisasterSpeed','SaveMgr')
+    return @('FridgeChill','QuickAction','CabinetEverywhere','CodexHint','CraftQueue','UnlockHub','RobotSpeed','ModCenter','EndlessGuard','PlanPick','PreDisasterSpeed','SaveMgr','RedAlertTowers','DailySurprise','TrapPickup','PreDisasterLoot')
 }
 
 # Author pin table from suite version.json (empty table when absent).

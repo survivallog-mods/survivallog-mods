@@ -117,24 +117,20 @@ if (-not $SkipTest) {
     Write-Host '!! 已跳过安装器回归测试（-SkipTest）' -ForegroundColor Yellow
 }
 
-# ---------- 7. 组装网盘上传目录 ----------
+# ---------- 7. 组装网盘上传目录（夸克网盘，网页版手动/助手代传） ----------
 $cfgPath = Join-Path $tools 'publish.config.json'
 $syncDir = ''
 if (Test-Path $cfgPath) {
     $j = Get-Content $cfgPath -Raw | ConvertFrom-Json
-    if ($j.baiduSyncDir) { $syncDir = $j.baiduSyncDir }
+    if ($j.quarkSyncDir) { $syncDir = $j.quarkSyncDir }
 }
 $syncHint = ''
-if (-not $syncDir) {
-    foreach ($c in @((Join-Path $env:USERPROFILE 'BaiduNetdiskSync'), (Join-Path $env:USERPROFILE 'Documents\BaiduNetdiskSync'))) {
-        if (Test-Path $c) { $syncDir = Join-Path $c '生存日志MOD'; $syncHint = '（自动探测到同步空间；建议把路径回填 tools\publish.config.json）'; break }
-    }
-}
-$stage = if ($syncDir) { $syncDir } else { Join-Path $relRoot 'baidu_upload' }
+$stage = if ($syncDir) { $syncDir } else { Join-Path $relRoot 'quark_upload' }
 New-Item $stage -ItemType Directory -Force | Out-Null
 $artifacts = @(
     (Join-Path $relRoot ('生存日志MOD安装器_v' + $ver + '.exe')),
     (Join-Path $relRoot '【必读】安装说明.txt'),
+    (Join-Path $relRoot '【版本记录】MOD更新历史.txt'),
     (Join-Path $relRoot ('SurvivalLog.Base_v' + $ver + '.zip'))
 )
 foreach ($m in $suiteMods) {
@@ -144,7 +140,7 @@ foreach ($f in $artifacts) {
     if (-not (Test-Path $f)) { throw ('产物缺失: ' + $f) }
     Copy-Item $f $stage -Force
 }
-Write-Host ('网盘上传目录: ' + $stage + $syncHint + '（' + $artifacts.Count + ' 件：安装器+说明+Base zip+13 mod zip）')
+Write-Host ('网盘上传目录: ' + $stage + $syncHint + '（' + $artifacts.Count + ' 件：安装器+说明+版本记录+Base zip+' + $suiteMods.Count + ' mod zip）')
 
 # 说明：GitHub 只做源码管理，中枢仓 Release 仅 tag + 更新说明，不上传任何安装包（安装包只进网盘目录）
 
@@ -190,7 +186,7 @@ if (-not $SkipGithub -and (Test-Path (Join-Path $suite '.git'))) {
     }
 }
 
-# ---------- 9. 清理旧版本产物（不堆积：release 与 baidu_upload 只保留当前版本集）----------
+# ---------- 9. 清理旧版本产物（不堆积：release 与 quark_upload 只保留当前版本集）----------
 # 锚定版本命名格式（SurvivalLog.X_vN.N(.zip) / 生存日志MOD安装器_vN.N.exe），
 # 绝不误删 测试版/预览版（文件名带后缀不匹配锚定模式）、promo、安装说明等。
 # 保留集 = **本轮产物文件名单**（非版本号集合）——混合版本发版下版本号会撞车：
@@ -216,7 +212,7 @@ function Remove-OldArtifacts($rootDir) {
     }
 }
 Remove-OldArtifacts $relRoot
-Remove-OldArtifacts (Join-Path $relRoot 'baidu_upload')
+Remove-OldArtifacts (Join-Path $relRoot 'quark_upload')
 
 Write-Host ''
 Write-Host ('=== v' + $ver + ' 发版完成 ===')

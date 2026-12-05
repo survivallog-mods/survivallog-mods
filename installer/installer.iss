@@ -1,5 +1,5 @@
 ; 生存日志 MOD 安装器（Inno Setup 7）
-; 基座必装（NextButtonClick 校验强制），13 个 MOD 自选（推荐类型默认勾选，可自由增减），至少选一个。
+; 基座必装（NextButtonClick 校验强制），16 个 MOD 自选（推荐类型默认勾选，可自由增减），至少选一个。
 ; 文件源全部指向 release\ 下的正式版本目录。
 
 #define MyAppName "生存日志 MOD"
@@ -23,6 +23,12 @@
 #ifndef VerCabinetEverywhere
 #define VerCabinetEverywhere "1.7.0"
 #endif
+#ifndef VerCodexHint
+#define VerCodexHint "1.0.0"
+#endif
+#ifndef VerCraftQueue
+#define VerCraftQueue "1.0.0"
+#endif
 #ifndef VerUnlockHub
 #define VerUnlockHub "1.8.0"
 #endif
@@ -43,6 +49,18 @@
 #endif
 #ifndef VerSaveMgr
 #define VerSaveMgr "1.0.2"
+#endif
+#ifndef VerRedAlertTowers
+#define VerRedAlertTowers "1.2.0"
+#endif
+#ifndef VerDailySurprise
+#define VerDailySurprise "1.1.0"
+#endif
+#ifndef VerTrapPickup
+#define VerTrapPickup "1.0.0"
+#endif
+#ifndef VerPreDisasterLoot
+#define VerPreDisasterLoot "1.0.0"
 #endif
 ; 作者署名/防盗引流（2026-10-14）：每页底部署名条（TNewStaticText）+ 欢迎页二维码名片，均点击直达作者抖音主页
 #define DouyinUrl "https://v.douyin.com/z99n5ZQfkyw/"
@@ -75,7 +93,7 @@ Name: "chs"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
 ; recommended 必须排第一：Inno 默认选中 [Types] 首项。
 ; "推荐安装"只含默认开的组件（保鲜 + 储物系统 + 吃/交互/维护提速 + 机器人提速），家具功能/娱乐锻炼默认不勾；
 ; 下拉可切"全部安装"一键全勾。custom 实测会镜像前一个所选类型，不能用作默认不勾的载体。
-Name: "recommended"; Description: "推荐安装（保鲜增强 + 更好的储物系统（直达/视图/筛选/高度/负重） + 吃/交互/维护提速 + 机器人提速）"
+Name: "recommended"; Description: "推荐安装（保鲜增强 + 更好的储物系统（直达/视图/筛选/高度/负重） + 图鉴解锁方案 + 制作队列 + 喜从天降 + 一键拾取 + 吃/交互/维护提速 + 机器人提速 + 红警防线）"
 Name: "full"; Description: "全部安装（基座 + 全部 MOD）"
 Name: "custom"; Description: "自选安装"; Flags: iscustom
 
@@ -83,6 +101,8 @@ Name: "custom"; Description: "自选安装"; Flags: iscustom
 Name: "base"; Description: "MOD 框架基座（必装，不装它任何 MOD 都不生效）"; Types: recommended full custom
 Name: "mod_chill"; Description: "冰箱保鲜：保鲜5倍→10倍"; Types: recommended full custom
 Name: "mod_cabaccess"; Description: "更好的储物系统（直达+智能视图+筛选+高度+负重）：储物柜/橱柜/金属柜进工作台/无人机交易/烹饪等界面，制作自动取料；按界面场景视图（食物/材料）自动收窄页签，或下拉按标签筛选柜子页签；背包/柜子高度逐包可调（宽恒12）；背包负重按公斤可调 + 柜子负重解放（原「柜子标签筛选」「背包扩容」「柜子容量」「柜子负重解放」四 mod 已先后并入本组件）"; Types: recommended full custom
+Name: "mod_codex"; Description: "图鉴解锁方案：生存图鉴未解锁条目直接列出具体获取途径（哪家超市哪个货架有售、哪张地图能捡、种什么收什么、哪种陷阱捕什么），数据启动时从游戏配置运行时推导，游戏加新物品自动跟随；只读增强不改存档"; Types: recommended full custom
+Name: "mod_craftqueue"; Description: "制作队列：工作台制作入队即锁料进抽屉，关界面后台串行制作，成品自动入工作台抽屉（满则掉落地面），精力不足自动挂起；前台官方制作被预占时拦截防白干"; Types: recommended full custom
 Name: "mod_unlockhub"; Description: "解锁中心：角色专属内容全解锁（藤蔓种子/防御配方/规划/花瓶）+ 交易解锁（无人机货架买完即刷新上架）；关闭即还原官方门槛"; Types: recommended full custom
 Name: "mod_robotspeed"; Description: "机器人提速：修理/整理/种植机器人不再比手动慢（动作对齐手速+移速/充电/续航翻倍+三台货舱扩容；不含插槽与模块）"; Types: recommended full custom
 Name: "mod_quick"; Description: "动作提速：按游戏官方分类统一提速，周期结算收益的动作自动保护"; Types: recommended full custom
@@ -96,6 +116,10 @@ Name: "mod_endless"; Description: "无尽守卫（囤鼠桃园）：无尽模式
 Name: "mod_planpick"; Description: "自选规划：生存规划三选一页加「自选规划」入口，全部规划可搜可买（非今日候选默认两倍价可调），告别等不到想要的三张"; Types: recommended full custom
 Name: "mod_predisaster"; Description: "灾前加速：把官方灾后五键倍速条（暂停/慢速/原速/二倍/三倍）搬到灾前，按钮+快捷键(~1234)变速，走游戏自带换档通道"; Types: recommended full custom
 Name: "mod_savemgr"; Description: "存档管理：每日结算自动存档（间隔可设）+局内暂停菜单立即存档；存档点与官方存档同列同名，读取即回档成新档（原档不动），崩溃/强退不丢进度"; Types: recommended full custom
+Name: "mod_redalert"; Description: "红警防线：磁暴线圈（闪电链 + 全场联动增伤）与光棱塔（5 格内接力支援 + 扩散伤害），防线 Lv4 解锁；无尽守卫 v1.9.0 的磁暴线圈/光棱塔已迁入本 MOD"; Types: recommended full custom
+Name: "mod_surprise"; Description: "喜从天降：每个游戏日睡醒随机降临一个天降事件（好运/平淡/霉运三轴掷骰，45 个事件），难度五档一键切换；高阶奖惩按存档天数解锁"; Types: recommended full custom
+Name: "mod_trappickup"; Description: "陷阱一键拾取：「家中陷阱」栏加一个图标按钮，点一下角色自动走遍各楼层有猎物的陷阱并收取"; Types: recommended full custom
+Name: "mod_predloot"; Description: "灾前一键拾取：灾前逛商店时一键把地上和所有容器里的免费物品收进背包，放不下的进购物车，再放不下的掉在脚下"; Types: recommended full custom
 
 [InstallDelete]
 ; 安装前预清理：先移除本项目全部插件（无论本次是否勾选），再安装所选组件——
@@ -109,6 +133,8 @@ Type: files; Name: "{app}\BepInEx\plugins\SurvivalLog.FridgeExpand.dll"
 Type: files; Name: "{app}\BepInEx\plugins\SurvivalLog.FridgeChill.dll"
 Type: files; Name: "{app}\BepInEx\plugins\SurvivalLog.QuickAction.dll"
 Type: files; Name: "{app}\BepInEx\plugins\SurvivalLog.CabinetEverywhere.dll"
+Type: files; Name: "{app}\BepInEx\plugins\SurvivalLog.CodexHint.dll"
+Type: files; Name: "{app}\BepInEx\plugins\SurvivalLog.CraftQueue.dll"
 Type: files; Name: "{app}\BepInEx\plugins\SurvivalLog.CabinetBurden.dll"
 Type: files; Name: "{app}\BepInEx\plugins\SurvivalLog.UnlockHub.dll"
 Type: files; Name: "{app}\BepInEx\plugins\SurvivalLog.RoleUnlock.dll"
@@ -119,6 +145,10 @@ Type: files; Name: "{app}\BepInEx\plugins\SurvivalLog.PlanPick.dll"
 Type: files; Name: "{app}\BepInEx\plugins\SurvivalLog.PreDisasterSpeed.dll"
 Type: files; Name: "{app}\BepInEx\plugins\SurvivalLog.CabinetTagFilter.dll"
 Type: files; Name: "{app}\BepInEx\plugins\SurvivalLog.SaveMgr.dll"
+Type: files; Name: "{app}\BepInEx\plugins\SurvivalLog.RedAlertTowers.dll"
+Type: files; Name: "{app}\BepInEx\plugins\SurvivalLog.DailySurprise.dll"
+Type: files; Name: "{app}\BepInEx\plugins\SurvivalLog.TrapPickup.dll"
+Type: files; Name: "{app}\BepInEx\plugins\SurvivalLog.PreDisasterLoot.dll"
 ; v1 旧清理器 MCCleaner.dll —— T16 单 dll 化后的**升级清理**：旧件必须移除，否则会与
 ; ModCenter.dll 内的 CleanupRunner 重复执行（改名/排序各跑两遍）；取消勾选 mod_center 时也一并移除
 ; （patchers 目录本身保留，不碰第三方 patcher）
@@ -156,6 +186,10 @@ Type: files; Name: "{app}\MOD说明\无尽守卫.md"
 Type: files; Name: "{app}\MOD说明\自选规划.md"
 Type: files; Name: "{app}\MOD说明\灾前加速.md"
 Type: files; Name: "{app}\MOD说明\柜子标签筛选.md"
+Type: files; Name: "{app}\MOD说明\红警防线.md"
+Type: files; Name: "{app}\MOD说明\喜从天降.md"
+Type: files; Name: "{app}\MOD说明\陷阱一键拾取.md"
+Type: files; Name: "{app}\MOD说明\灾前一键拾取.md"
 Type: dirifempty; Name: "{app}\MOD说明"
 
 [Files]
@@ -182,6 +216,14 @@ Components: mod_chill; Source: "{#RelRoot}\SurvivalLog.FridgeChill_v{#VerFridgeC
 Components: mod_cabaccess; Source: "{#RelRoot}\SurvivalLog.CabinetEverywhere_v{#VerCabinetEverywhere}\BepInEx\plugins\SurvivalLog.CabinetEverywhere.dll"; DestDir: "{app}\BepInEx\plugins"; Flags: ignoreversion
 Components: mod_cabaccess; Source: "{#RelRoot}\SurvivalLog.CabinetEverywhere_v{#VerCabinetEverywhere}\BepInEx\config\com.local.survivallog.cabineteverywhere.cfg"; DestDir: "{app}\BepInEx\config"; Flags: onlyifdoesntexist
 Components: mod_cabaccess; Source: "{#RelRoot}\SurvivalLog.CabinetEverywhere_v{#VerCabinetEverywhere}\README.md"; DestDir: "{app}\MOD说明"; DestName: "储藏柜直达.md"; Flags: ignoreversion
+; ---- 图鉴解锁方案 ----
+Components: mod_codex; Source: "{#RelRoot}\SurvivalLog.CodexHint_v{#VerCodexHint}\BepInEx\plugins\SurvivalLog.CodexHint.dll"; DestDir: "{app}\BepInEx\plugins"; Flags: ignoreversion
+Components: mod_codex; Source: "{#RelRoot}\SurvivalLog.CodexHint_v{#VerCodexHint}\BepInEx\config\com.local.survivallog.codexhint.cfg"; DestDir: "{app}\BepInEx\config"; Flags: onlyifdoesntexist
+Components: mod_codex; Source: "{#RelRoot}\SurvivalLog.CodexHint_v{#VerCodexHint}\README.md"; DestDir: "{app}\MOD说明"; DestName: "图鉴解锁方案.md"; Flags: ignoreversion
+; ---- 制作队列 ----
+Components: mod_craftqueue; Source: "{#RelRoot}\SurvivalLog.CraftQueue_v{#VerCraftQueue}\BepInEx\plugins\SurvivalLog.CraftQueue.dll"; DestDir: "{app}\BepInEx\plugins"; Flags: ignoreversion
+Components: mod_craftqueue; Source: "{#RelRoot}\SurvivalLog.CraftQueue_v{#VerCraftQueue}\BepInEx\config\com.local.survivallog.craftqueue.cfg"; DestDir: "{app}\BepInEx\config"; Flags: onlyifdoesntexist
+Components: mod_craftqueue; Source: "{#RelRoot}\SurvivalLog.CraftQueue_v{#VerCraftQueue}\README.md"; DestDir: "{app}\MOD说明"; DestName: "制作队列.md"; Flags: ignoreversion
 ; ---- 解锁中心（原角色专属解锁，v1.8.0 更名）----
 Components: mod_unlockhub; Source: "{#RelRoot}\SurvivalLog.UnlockHub_v{#VerUnlockHub}\BepInEx\plugins\SurvivalLog.UnlockHub.dll"; DestDir: "{app}\BepInEx\plugins"; Flags: ignoreversion
 Components: mod_unlockhub; Source: "{#RelRoot}\SurvivalLog.UnlockHub_v{#VerUnlockHub}\BepInEx\config\com.local.survivallog.unlockhub.cfg"; DestDir: "{app}\BepInEx\config"; Flags: onlyifdoesntexist
@@ -211,6 +253,18 @@ Components: mod_predisaster; Source: "{#RelRoot}\SurvivalLog.PreDisasterSpeed_v{
 ; ---- 存档管理（cfg 不预置：首跑按代码默认生成；备份数据在 plugins-data，卸载不删） ----
 Components: mod_savemgr; Source: "{#RelRoot}\SurvivalLog.SaveMgr_v{#VerSaveMgr}\BepInEx\plugins\SurvivalLog.SaveMgr.dll"; DestDir: "{app}\BepInEx\plugins"; Flags: ignoreversion
 Components: mod_savemgr; Source: "{#RelRoot}\SurvivalLog.SaveMgr_v{#VerSaveMgr}\README.md"; DestDir: "{app}\MOD说明"; DestName: "存档管理.md"; Flags: ignoreversion
+; ---- 红警防线（cfg 不预置：首跑按代码默认生成） ----
+Components: mod_redalert; Source: "{#RelRoot}\SurvivalLog.RedAlertTowers_v{#VerRedAlertTowers}\BepInEx\plugins\SurvivalLog.RedAlertTowers.dll"; DestDir: "{app}\BepInEx\plugins"; Flags: ignoreversion
+Components: mod_redalert; Source: "{#RelRoot}\SurvivalLog.RedAlertTowers_v{#VerRedAlertTowers}\README.md"; DestDir: "{app}\MOD说明"; DestName: "红警防线.md"; Flags: ignoreversion
+; ---- 喜从天降（cfg 不预置：首跑按代码默认生成） ----
+Components: mod_surprise; Source: "{#RelRoot}\SurvivalLog.DailySurprise_v{#VerDailySurprise}\BepInEx\plugins\SurvivalLog.DailySurprise.dll"; DestDir: "{app}\BepInEx\plugins"; Flags: ignoreversion
+Components: mod_surprise; Source: "{#RelRoot}\SurvivalLog.DailySurprise_v{#VerDailySurprise}\README.md"; DestDir: "{app}\MOD说明"; DestName: "喜从天降.md"; Flags: ignoreversion
+; ---- 陷阱一键拾取（cfg 不预置：首跑按代码默认生成） ----
+Components: mod_trappickup; Source: "{#RelRoot}\SurvivalLog.TrapPickup_v{#VerTrapPickup}\BepInEx\plugins\SurvivalLog.TrapPickup.dll"; DestDir: "{app}\BepInEx\plugins"; Flags: ignoreversion
+Components: mod_trappickup; Source: "{#RelRoot}\SurvivalLog.TrapPickup_v{#VerTrapPickup}\README.md"; DestDir: "{app}\MOD说明"; DestName: "陷阱一键拾取.md"; Flags: ignoreversion
+; ---- 灾前一键拾取（cfg 不预置：首跑按代码默认生成） ----
+Components: mod_predloot; Source: "{#RelRoot}\SurvivalLog.PreDisasterLoot_v{#VerPreDisasterLoot}\BepInEx\plugins\SurvivalLog.PreDisasterLoot.dll"; DestDir: "{app}\BepInEx\plugins"; Flags: ignoreversion
+Components: mod_predloot; Source: "{#RelRoot}\SurvivalLog.PreDisasterLoot_v{#VerPreDisasterLoot}\README.md"; DestDir: "{app}\MOD说明"; DestName: "灾前一键拾取.md"; Flags: ignoreversion
 
 ; 抖音名片（仅向导期署名展示用，dontcopy 不落地安装目录）
 Source: "assets\douyin_night_card.bmp"; DestDir: "{tmp}"; Flags: dontcopy
@@ -469,7 +523,11 @@ begin
             WizardIsComponentSelected('mod_endless') or
             WizardIsComponentSelected('mod_planpick') or
             WizardIsComponentSelected('mod_predisaster') or
-            WizardIsComponentSelected('mod_savemgr')) then
+            WizardIsComponentSelected('mod_savemgr') or
+            WizardIsComponentSelected('mod_redalert') or
+            WizardIsComponentSelected('mod_surprise') or
+            WizardIsComponentSelected('mod_trappickup') or
+            WizardIsComponentSelected('mod_predloot')) then
     begin
       MsgBox('基座之外至少需要选择一个 MOD（也可以全选）。', mbError, MB_OK);
       Result := False;

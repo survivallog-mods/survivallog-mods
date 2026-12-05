@@ -1,16 +1,22 @@
 ﻿{
-  "suite": "1.9.3",
+  "suite": "2.1.0",
   "pins": {
-    "CabinetEverywhere": "2.2.1",
-    "EndlessGuard": "1.7.0",
+    "CabinetEverywhere": "2.2.9",
+    "CodexHint": "1.0.0",
+    "CraftQueue": "1.0.1",
+    "DailySurprise": "1.1.0",
+    "EndlessGuard": "1.9.0",
     "FridgeChill": "1.7.1",
-    "ModCenter": "2.3.1",
+    "ModCenter": "2.5.0",
     "PlanPick": "1.7.1",
+    "PreDisasterLoot": "1.0.0",
     "PreDisasterSpeed": "1.7.1",
     "QuickAction": "1.8.1",
+    "RedAlertTowers": "1.2.0",
     "RobotSpeed": "1.7.1",
     "SaveMgr": "1.0.3",
+    "TrapPickup": "1.0.0",
     "UnlockHub": "1.12.2"
   },
-  "_note": "Suite = 安装器/中枢仓 tag 线（作者定义）。各 mod 版本默认以各仓 csproj <Version> 为权威；pins = 作者钉版表（发版时复用该仓 release\\ 下已发的该版 zip，不 pull 不重建），未列出的 mod 照常按 csproj 走。v1.9.3：全部 10 mod 钉版——更好的储物系统 2.2.1 / 管理中心 2.3.1 两仓功能升级，其余 8 个为 mcSpec 2 配置清单内嵌补丁（玩法零变化）；EndlessGuard 仓内 v1.8.0 未发版，继续钉 1.7.0。\""
+  "_note": "Suite = 安装器/中枢仓 tag 线（作者定义）。各 mod 版本默认以各仓 csproj <Version> 为权威；pins = 作者钉版表（发版时复用该仓 release\\ 下已发的该版 zip，不 pull 不重建），未列出的 mod 照常按 csproj 走。v2.1.0：全部 16 mod 钉版——新增红警防线 1.2.0 / 喜从天降 1.1.0 / 陷阱一键拾取 1.0.0 / 灾前一键拾取 1.0.0 四个 mod 首次入套，更好的储物系统 2.2.9 / 制作队列 1.0.1 / 无尽守卫 1.9.0 / 管理中心 2.5.0 升级；UnlockHub 仓内 v1.13.0 仅预览未转正，继续钉 1.12.2。\""
 }
