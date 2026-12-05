@@ -37,8 +37,7 @@ try {
             if ($a -notmatch '^[Yy]') { throw '已取消' }
         }
         if ($DryRun) { Write-Host 'DRY-RUN：未改动'; exit 0 }
-        $entry.versions = @($entry.versions | Where-Object { -not ($_ -and [string]$_.stage -eq 'preview') })
-        Save-Suite $suite
+        $null = Remove-SuitePreviewVersions -Mod $Mod
         Write-Host ('=== ' + $Mod + ' 已撤出预览（已装的粉丝保持可用） ===')
         exit 0
     }

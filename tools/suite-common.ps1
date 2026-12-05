@@ -141,12 +141,42 @@ function Upsert-SuiteVersion {
     }
     $versions = @()
     if ($entry.PSObject.Properties['versions']) { $versions = @($entry.versions) }
+    # 过渡期条目：旧平铺字段就是“当前正式版”，但它从没进过 versions——先补一行正式版。否则发完预览，
+    # 新面板在 release 状态下找不到正式版本，会把整个 mod 藏起来（已装的还会掉进第三方区）
+    $flatVer = ''
+    if ($entry.PSObject.Properties['version']) { $flatVer = [string]$entry.version }
+    if ($flatVer -and -not (@($versions | Where-Object { $_ -and [string]$_.version -eq $flatVer }).Count)) {
+        $flatMd5 = ''
+        if ($entry.PSObject.Properties['md5']) { $flatMd5 = [string]$entry.md5 }
+        $flatNotes = $null
+        if ($entry.PSObject.Properties['notes']) { $flatNotes = [string]$entry.notes }
+        $versions = @($versions) + @([ordered]@{ version = $flatVer; stage = 'release'; md5 = $flatMd5; notes = $flatNotes })
+    }
     $merged = Merge-Versions $versions $Row
     if ($entry -is [System.Collections.Specialized.OrderedDictionary]) { $entry['versions'] = $merged }
     elseif ($entry.PSObject.Properties['versions']) { $entry.versions = $merged }
     else { $entry | Add-Member -NotePropertyName versions -NotePropertyValue $merged }
     if ($suite) { $suite.mods = $mods } else { $suite = [ordered]@{ mods = $mods } }
     Save-Suite $suite
+}
+
+# ---- 撤出预览：从 suite.json 该 mod 条目的 versions[] 删掉全部 stage=preview 的版本行（zip 留在桶内）。
+# 删空后条目若还带旧平铺正式版字段（过渡期），连 versions 一起去掉，回到纯旧格式行。
+# 返回被删的版本号数组（空 = 该 mod 没有预览版本，未改动） ----
+function Remove-SuitePreviewVersions {
+    param([string]$Mod)
+    $suite = Read-SuiteOrEmpty
+    $entry = $null
+    if ($suite) { foreach ($m in @($suite.mods)) { if ($m -and [string]$m.mod -eq $Mod) { $entry = $m; break } } }
+    if (-not $entry -or -not $entry.PSObject.Properties['versions']) { return ,@() }
+    $all = @($entry.versions)
+    $pv = @($all | Where-Object { $_ -and [string]$_.stage -eq 'preview' })
+    if ($pv.Count -eq 0) { return ,@() }
+    $rest = @($all | Where-Object { -not ($_ -and [string]$_.stage -eq 'preview') })
+    if ($rest.Count -eq 0 -and $entry.PSObject.Properties['version'] -and $entry.version) { $entry.PSObject.Properties.Remove('versions') }
+    else { $entry.versions = $rest }
+    Save-Suite $suite
+    return ,@($pv | ForEach-Object { [string]$_.version })
 }
 
 # ---- suite.json upsert（过渡期正式发版用）：读桶根 -> 按 mod 原地替换/追加旧平铺行 -> 写临时文件 ->

@@ -315,6 +315,8 @@ A：Tier 0 即可——面板显示为"仅启停"页（与套件的柜子直达/
 **过渡期**：粉丝手里的旧版面板（≤2.4.0）只认旧格式（条目上的平铺字段 + 逐仓 `update.json` / `versions.json`），
 所以发布脚本 `suite\tools\suite-common.ps1` 里 `$LegacyCompat = $true` 时这些旧字段和旧文件会继续写；新版面板铺开后改成 `$false`，
 发版只写 `versions`。届时 `publish-index.ps1` 不再使用（名单只由各仓发版脚本增量维护）。
+过渡期的不变量：条目上的平铺字段就是当前正式版。发预览（`stage.ps1`）会先把平铺正式版补进 `versions` 再并入预览行；
+撤出预览删空后会把 `versions` 去掉。面板遇到「有平铺正式版但 `versions` 里没有它」的条目也会自动补上，不会因此漏掉正式版。
 
 ### 10.2 dll 内嵌 `modcenter.json`：mcSpec 3
 
