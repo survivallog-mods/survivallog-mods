@@ -11,7 +11,10 @@ param(
     [string]$Zip,         # 单 mod 上传：zip 绝对路径
     [string]$UpdateJson,  # 单 mod 上传：update.json 绝对路径（契约文件，v2.2.0 起含 notes 字段）
     [string]$Versions,    # 单 mod 上传（可选）：versions.json 版本台账绝对路径（v2.2.0 新增；上传前按桶内实际文件过滤）
-    [string]$Index        # 聚合上传：suite.json 绝对路径
+    [string]$Index,       # 聚合上传：suite.json 绝对路径
+    # v2.5.0 统一对象：release = 正式发版（版本行 stage=release）；preview = 发预览（版本行 stage=preview，
+    # 只并入 suite.json 条目的 versions[]，不传 update.json / versions.json）
+    [ValidateSet('release','preview')][string]$Stage = 'release'
 )
 # Continue 而非 Stop（PS5.1 同款坑，见 publish-index.ps1 头注）：coscli 的 logrus 日志走 stderr，
 # Stop 下会被包成 NativeCommandError 炸脚本——失败语义由 $LASTEXITCODE 显式判定。
@@ -35,6 +38,17 @@ if ($Mod) {
     # 源文件名，临时文件名不固定时会传错对象名（实测坑：vj_test.json → mods/<mod>/vj_test.json）
     & $coscli -c $cfg cp $Zip ($dst + 'mods/' + $Mod + '/' + (Split-Path $Zip -Leaf))
     if ($LASTEXITCODE -ne 0) { throw ('coscli upload zip failed: ' + $Mod) }
+    # v2.5.0 统一对象：本次要并入 suite.json 的版本行（stage 按 -Stage；update.json 须按字节读 UTF-8——
+    # PS5.1 Get-Content 对无 BOM 文件按 ANSI 解会 mojibake 中文 notes）
+    $upd = $null
+    try { $upd = [IO.File]::ReadAllText($UpdateJson, [Text.Encoding]::UTF8) | ConvertFrom-Json } catch { $upd = $null }
+    if ($Stage -eq 'preview' -or -not $LegacyCompat) {
+        # 发预览 / 过渡期已结束：只动 suite.json 条目的 versions[]
+        if (-not $upd) { throw 'sync-cos: update.json 解析失败' }
+        Upsert-SuiteVersion -Mod $Mod -Row (New-VersionRow -Version $upd.version -Stage $Stage -Md5 $upd.md5 -Notes $upd.notes)
+        Write-Host ('=== cos ' + $Mod + ' v' + $upd.version + '（' + $Stage + '）→ mods/' + $Mod + '/ + suite.json versions ===')
+        exit 0
+    }
     # v2.3.0：台账先按桶过滤再传，且必须在 zip 之后——过滤只留桶内实际存在的 asset，
     # 新 zip 未入桶就被当僵尸版本丢行；防本地台账与桶脱节（手删对象/迁移残留）产出 404 版本
     $filtered = $null
@@ -46,14 +60,13 @@ if ($Mod) {
         & $coscli -c $cfg cp $filtered ($dst + 'mods/' + $Mod + '/versions.json')
         if ($LASTEXITCODE -ne 0) { throw ('coscli upload versions.json failed: ' + $Mod) }
     }
-    # v2.3.0：本 mod 行自动 upsert 桶根 suite.json（本地 update.json 须按字节读 UTF-8——
-    # PS5.1 Get-Content 对无 BOM 文件按 ANSI 解会 mojibake 中文 notes）。整段只警告不炸发版：
+    # v2.3.0：本 mod 行自动 upsert 桶根 suite.json。整段只警告不炸发版：
     # Continue 下坏 JSON 不抛错只给 $null，不拦会把该 mod 的好行覆盖成全 null 坏行；三件
-    # 已入桶且版本一致，重跑本脚本或 publish-index.ps1 全量重建即可补救
+    # 已入桶且版本一致，重跑本脚本或 publish-index.ps1 全量重建即可补救。
+    # v2.5.0：过渡期旧平铺行照旧替换（旧版面板在读），同时把本次版本行（stage=release）并入该条目的 versions[]
     try {
-        $upd = [IO.File]::ReadAllText($UpdateJson, [Text.Encoding]::UTF8) | ConvertFrom-Json
         if (-not $upd) { throw 'update.json 解析失败' }
-        Upsert-SuiteRow (New-SuiteRow $Mod $upd (Get-ModIdentity $Mod))
+        Upsert-SuiteRow (New-SuiteRow $Mod $upd (Get-ModIdentity $Mod)) -VersionRow (New-VersionRow -Version $upd.version -Stage release -Md5 $upd.md5 -Notes $upd.notes)
     } catch {
         Write-Warning ('suite.json upsert 失败：' + $_.Exception.Message + '；zip/update.json/versions 已上传，重跑本脚本或 publish-index 全量重建补救')
     }

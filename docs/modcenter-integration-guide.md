@@ -99,6 +99,8 @@ ModCenter 启动后反射枚举 BepInEx Chainloader 的全部插件（套件 9 m
 
 ### 3.1 mcSpec 2：套件清单扩展（2026-11-15 起）
 
+> **套件 mod 现行格式是 `mcSpec 3`（见 §十）**：在 2 的基础上删掉一批冗余字段；已发布 dll 内嵌的 v2 清单继续有效，新写或改写清单一律用 3。
+
 `mcSpec 2` 是 1 的**严格超集**（csproj 内嵌/资源发现/容错承诺与 §三 完全一致），新增字段全部可选——套件 mod（`com.local.survivallog.*` 组织仓）用它获得与第一方同款的面板能力；**扩展字段仅套件成员生效**，第三方清单写了 2 也能正常解析基本字段，但扩展字段会被搁置并记日志（启停仍走 §五 的 `.disabled` 语义、写入仍只走实际存在的键）。
 
 ```json
@@ -271,3 +273,88 @@ A：不影响。ModCenter 写的是运行时 `ConfigEntry.Value`（改的是"当
 
 **Q：我的 mod 没有任何 cfg，只想被启停？**
 A：Tier 0 即可——面板显示为"仅启停"页（与套件的柜子直达/灾前加速同款形态）。
+## 十、套件统一对象（v2.5.0 起：名单带版本、清单 mcSpec 3）
+
+设计原则：**一个对象、一份名单**。ModCenter 只定规则、只管自己——版本号、更新说明、git 状态由各 mod 自己的发版脚本把关；
+规则只约定「数据长什么样、放在哪」。
+
+### 10.1 桶根 `suite.json`：一个 mod 一条，版本都在条目里
+
+```json
+{
+  "mods": [
+    {
+      "mod": "EndlessGuard",
+      "display": "囤鼠桃园",
+      "summary": "一句话简介",
+      "versions": [
+        { "version": "1.8.1", "stage": "preview", "date": "2026-12-04", "md5": "…", "notes": "## v1.8.1 …" },
+        { "version": "1.8.0", "stage": "release", "date": "2026-12-02", "md5": "…", "notes": "## v1.8.0 …" }
+      ]
+    }
+  ]
+}
+```
+
+| 字段 | 必填 | 释义 |
+|---|---|---|
+| `mod` | 是 | mod 标识 = 仓库名 = 桶内 `mods/` 下的目录名 |
+| `display` / `summary` | 否 | 中文名（缺省用 `mod`）/ 一句话简介 |
+| `versions` | 是（至少 1 行） | 版本，**新的在前** |
+| `versions[].version` | 是 | 版本号（各仓 csproj `<Version>`） |
+| `versions[].stage` | 是 | 状态枚举：`preview` 预览版 / `release` 正式版；**必须写**，缺或不认识的行按坏行丢弃 |
+| `versions[].md5` | 是 | zip 的 MD5（小写），下载后校验 |
+| `versions[].date` / `notes` | 否 | 发布日期 / 发版说明（markdown，取 CHANGELOG 本版节） |
+
+按约定推导、不写进数据的：包名 `SurvivalLog.<mod>_v<version>.zip`、下载地址 `<桶基址>/mods/<mod>/<包名>`、
+插件 GUID `com.local.survivallog.<小写 mod>`、dll `plugins/SurvivalLog.<mod>.dll`。
+
+面板规则：版本号旁的状态标识（`release` / `preview`，点击确认即切换）是 `release` 时 = 只认 `release` 版本，第一个正式版本就是「最新版」，全是预览版本的 mod 不显示；
+开着 = `versions[0]` 是最新版，预览版本带「预览」标记。没有秘钥、没有校验。版本列表直接取条目的 `versions`（零请求）。
+
+**过渡期**：粉丝手里的旧版面板（≤2.4.0）只认旧格式（条目上的平铺字段 + 逐仓 `update.json` / `versions.json`），
+所以发布脚本 `suite\tools\suite-common.ps1` 里 `$LegacyCompat = $true` 时这些旧字段和旧文件会继续写；新版面板铺开后改成 `$false`，
+发版只写 `versions`。届时 `publish-index.ps1` 不再使用（名单只由各仓发版脚本增量维护）。
+
+### 10.2 dll 内嵌 `modcenter.json`：mcSpec 3
+
+同一个对象的配置页部分。与 §3.1（mcSpec 2）的差别只有「少写哪些字段」，渲染、写路由、容错承诺完全一致：
+
+| 相对 mcSpec 2 | 处理 |
+|---|---|
+| `mcSpec` | 写 `3`（旧版面板遇到 3 会整单忽略、退回通用页，不会出错） |
+| `id`、`en` | 不写：GUID 取插件元数据，mod 标识取 dll 文件名 |
+| `suite`、`enabled`、`softDisable` | 不写：恒为套件清单、启停键恒为 `General:Enabled` |
+| `order`（分组与条目） | 不写：顺序 = 数组顺序 |
+| `def`、`opts`、`writeKeys`、`linkedSuffix` | 不写：cfg 里没有的键不显示；类型、选项、范围都以 cfg 反射为准 |
+| `type` | 只有特殊控件才写：`ucb`（配 `cabs`）、`actionOverride` / `bagOverride`（清单编辑器，取代顶层 `lists[]`，写在它该出现的分组里） |
+| `badge` | `now` / `reload` / `reboot`（`cold` 同义）；缺省 `cfg` |
+| `min` / `max` / `step` | 数值项写：`step` 只能来自清单；Bind 没写 `AcceptableValueRange` 的，范围也靠清单的 `min` / `max` |
+| `key` / `label` / `note` / `vis` / `cabs` / `usage` / `groups` | 同 mcSpec 2 |
+
+```json
+{
+  "mcSpec": 3,
+  "display": "保鲜增强",
+  "summary": "冰箱/保鲜类容器食材保鲜时长倍率。",
+  "usage": { "intro": "一句话功能说明", "sections": [ { "heading": "怎么用", "bullets": ["要点 1"] } ] },
+  "groups": [
+    { "title": "保鲜", "items": [
+      { "key": "节:键", "label": "开关名", "badge": "now", "note": "项下说明小字" },
+      { "key": "Chill:KeepMult", "label": "保鲜时长倍率", "badge": "now", "min": 1, "max": 50, "step": 0.5 },
+      { "key": "节:键", "label": "柜子", "badge": "now", "type": "ucb", "cabs": [ { "id": 1, "name": "柜子名", "native": false } ], "vis": { "key": "节:键", "value": "true" } },
+      { "key": "节:键", "label": "动作覆盖清单", "badge": "now", "type": "actionOverride" }
+    ] }
+  ]
+}
+```
+
+从 mcSpec 2 迁移：删掉上表「不写」的字段和普通 `type`，`mcSpec` 改 3，顶层 `lists[]` 的每一项改成条目
+`{ key, label, badge, type: <kind> }` 放进对应分组即可（现有清单的数组顺序本来就等于 `order` 顺序，不用重排）。
+
+### 10.3 发布侧对应
+
+- 正式发版：各仓 `.\release.ps1` 照旧 → `sync-cos.ps1` 把本次版本行以 `stage: "release"` 并入 `suite.json`。
+- 发预览：`suite\tools\stage.ps1 -Mod <Mod>` → 版本行以 `stage: "preview"` 并入；不建 GitHub release。
+- 转正：该仓照常 `.\release.ps1`——同版本行原地变成 `release`，不用清理。
+- 撤出预览：`stage.ps1 -Mod <Mod> -Remove`——删掉该 mod 全部 `stage: "preview"` 的版本行（zip 留在桶内，已装的粉丝不受影响）。
