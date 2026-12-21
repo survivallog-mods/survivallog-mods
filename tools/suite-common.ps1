@@ -6,12 +6,20 @@
 # stage = preview | release 必填；包名/地址/GUID/dll 按约定不写）。新版面板只读 versions；过渡期旧版面板
 # （≤2.4.0）还在读条目上的旧平铺字段和 mods/<Mod>/update.json、versions.json，由 $LegacyCompat 控制继续写。
 # 只走 COS，不碰 GitHub。coscli.exe + coscli.yaml（含密钥，不入 git）都在本目录（见 sync-cos.ps1 头注）。
+# CDN：玩家只经 https://static.nightmods.cn 读；源站开回源鉴权后不可匿名读——脚本读桶内文件一律走
+# Read-CosJson（带签名读源站，不经 CDN 缓存），上传走 coscli 并带缓存头（$cosNoCacheMeta / $cosZipCacheMeta）。
+# 名单 suite.json 只能经 Publish-Suite 发布：它同步写指纹 suite.ver 并读回核对，其它入口一律拒绝。
 # Continue 而非 Stop（PS5.1 同款坑，见 sync-cos.ps1 头注）：coscli 的 logrus 日志走 stderr，Stop 下会
 # 被包成 NativeCommandError 炸脚本——失败语义由 $LASTEXITCODE 显式判定。
 $ErrorActionPreference = 'Continue'
 $coscli  = Join-Path $PSScriptRoot 'coscli\coscli.exe'
 $cfg     = Join-Path $PSScriptRoot 'secrets\coscli.yaml'
-$cosBase = 'https://survival-log-1302318873.cos.ap-shanghai.myqcloud.com'
+$cosBase = 'https://static.nightmods.cn'   # 玩家直连点（CDN）：拼名单里的下载地址；读取调用也拿它拼 URL，但 Read-CosJson 只取路径、实际读源站
+# 上传对象的响应头。腾讯云按流量计费：CDN 命中只收 CDN 流量费（0.21 元/GB），未命中回源另由 COS 收
+# CDN 回源流量费（0.15 元/GB）——zip 是流量大头，长缓存才省钱；名单与过渡期小文件必须发完立刻可见，
+# 不缓存（体量小，回源费可忽略）。zip 同名覆盖（预览转正/重发）后必须刷新 CDN 上该 URL，否则玩家拿到旧包、md5 不符。
+$cosNoCacheMeta  = 'Cache-Control:no-cache'        # suite.json / update.json / versions.json
+$cosZipCacheMeta = 'Cache-Control:max-age=2592000'  # zip：30 天
 # 过渡开关（v2.5.0）：$true = 除 versions 外，继续写旧版面板认的旧字段和旧文件（suite.json 条目的平铺字段 +
 # mods/<Mod>/update.json + versions.json）；新版面板铺开后改 $false，发版只写 versions。
 $LegacyCompat = $true
@@ -26,14 +34,40 @@ function Get-CosModNames {
     return @($names | Sort-Object)
 }
 
-# ---- 公有读 URL → PSCustomObject（PS5.1 对无 charset 响应按 ISO-8859-1 解 .Content 会 mojibake，
-# 一律 RawContentStream 字节读 + UTF-8 解码——沿用 publish-index.ps1 实证写法；-ErrorAction Stop
-# 让 404/网络错以 WebException 进调用方 catch，可按状态码分流） ----
+# ---- 桶内 JSON → PSCustomObject。传入 URL 只取路径：换成带签名的源站直读（源站已开回源鉴权，匿名读 403；
+# 也不能经 CDN 读——边缘节点有缓存，写回名单前读到的必须是最新）。（PS5.1 对无 charset 响应按
+# ISO-8859-1 解 .Content 会 mojibake，一律 RawContentStream 字节读 + UTF-8 解码——沿用 publish-index.ps1
+# 实证写法；-ErrorAction Stop 让 404/网络错以 WebException 进调用方 catch，可按状态码分流） ----
 function Read-CosJson {
     param([string]$Url)
-    $rw = Invoke-WebRequest -UseBasicParsing -Uri $Url -ErrorAction Stop
-    $c = [Text.Encoding]::UTF8.GetString($rw.RawContentStream.ToArray())
+    $c = [Text.Encoding]::UTF8.GetString([byte[]](Read-CosBytes $Url))
     return ($c | ConvertFrom-Json)
+}
+
+# ---- 桶内对象的原始字节（带签名读源站，同上）；一元逗号保住数组不拆散 ----
+function Read-CosBytes {
+    param([string]$Url)
+    $rw = Invoke-WebRequest -UseBasicParsing -Uri (Get-SignedCosUrl $Url) -ErrorAction Stop
+    return ,($rw.RawContentStream.ToArray())
+}
+
+function Read-CosText {
+    param([string]$Url)
+    return [Text.Encoding]::UTF8.GetString([byte[]](Read-CosBytes $Url))
+}
+
+function Get-Md5Hex([byte[]]$Bytes) {
+    return ([BitConverter]::ToString([Security.Cryptography.MD5]::Create().ComputeHash($Bytes))).Replace('-', '').ToLowerInvariant()
+}
+
+# ---- 桶内对象的预签名 URL（10 分钟有效）；coscli 的输出行形如 msg="https://..." ----
+function Get-SignedCosUrl {
+    param([string]$Url)
+    $key = ([Uri]$Url).AbsolutePath.TrimStart('/')
+    $out = & $coscli -c $cfg signurl ('cos://sl/' + $key) -t 600
+    if ($LASTEXITCODE -ne 0) { throw ('coscli signurl failed: ' + $key) }
+    foreach ($line in $out) { if ($line -match 'msg="(https?://[^"]+)"') { return $Matches[1] } }
+    throw ('coscli signurl: no url in output for ' + $key)
 }
 
 # ---- 读一份 suite.json → 对象；文件不存在（404）/ 坏 JSON / 顶层非对象 = $null（调用方从空表开始）。
@@ -46,9 +80,10 @@ function Read-SuiteOrEmpty {
     } catch {
         $ex = $_.Exception
         $is404 = ($ex -is [Net.WebException]) -and $ex.Response -and ($ex.Response.StatusCode -eq [Net.HttpStatusCode]::NotFound)
-        # catch 只承接 IWR（-ErrorAction Stop）的 WebException：404（文件尚不存在）从空表开始，其余上抛。
-        # 坏 JSON 不进 catch（Continue 下 ConvertFrom-Json 的错非终止，Read-CosJson 返回 $null），由下方检查兜住
-        if ($ex -is [Net.WebException] -and -not $is404) { throw }
+        # 只有 404（文件尚不存在）从空表开始，其余一律上抛——网络错是 WebException，签名失败（coscli 挂了）
+        # 是别的异常，都不能当成空表写回。坏 JSON 不进 catch（Continue 下 ConvertFrom-Json 的错非终止，
+        # Read-CosJson 返回 $null），由下方检查兜住
+        if (-not $is404) { throw }
         $suite = $null
     }
     if (-not ($suite -is [pscustomobject])) { return $null }
@@ -84,7 +119,7 @@ function Save-Suite {
     $temp = Join-Path $env:TEMP ('suite_' + [Guid]::NewGuid().ToString('N') + '.json')
     [IO.File]::WriteAllText($temp, ($Suite | ConvertTo-Json -Depth 8), (New-Object Text.UTF8Encoding($false)))
     try {
-        Upload-File $temp 'cos://sl/suite.json'
+        Publish-Suite $temp
     } finally { Remove-Item -LiteralPath $temp -ErrorAction SilentlyContinue }
 }
 
@@ -203,9 +238,9 @@ function Remove-SuitePreviewVersions {
 }
 
 # ---- suite.json upsert（过渡期正式发版用）：读桶根 -> 按 mod 原地替换/追加旧平铺行 -> 写临时文件 ->
-# coscli cp 回桶根。-VersionRow 给出时并入该条目的 versions[]（随行保留，不清空） ----
+# Publish-Suite 回桶根。-VersionRow 给出时并入该条目的 versions[]（随行保留，不清空） ----
 function Upsert-SuiteRow {
-    param($Row, [string]$SuiteUrl = ($cosBase + '/suite.json'), [string]$CosObject = 'cos://sl/suite.json', [switch]$EnsureV2, $VersionRow)
+    param($Row, [string]$SuiteUrl = ($cosBase + '/suite.json'), [switch]$EnsureV2, $VersionRow)
     $suite = Read-SuiteOrEmpty -Url $SuiteUrl
     $mods = @()
     if ($suite -and $suite.PSObject.Properties['mods']) { $mods = @($suite.mods) }
@@ -230,7 +265,7 @@ function Upsert-SuiteRow {
     $temp = Join-Path $env:TEMP ('suite_' + [Guid]::NewGuid().ToString('N') + '.json')
     [IO.File]::WriteAllText($temp, ($out | ConvertTo-Json -Depth 8), (New-Object Text.UTF8Encoding($false)))
     try {
-        Upload-File $temp $CosObject
+        Publish-Suite $temp
     } finally { Remove-Item -LiteralPath $temp -ErrorAction SilentlyContinue }
 }
 
@@ -269,11 +304,47 @@ function Filter-SuiteVersionsByBucket {
     return ,@($rows | Where-Object { $kept -contains [string]$_.version })
 }
 
-# ---- coscli cp 薄封装（失败抛错；目标须写完整对象路径，见 sync-cos.ps1 cp 注） ----
+# ---- coscli cp 底层（失败抛错；目标须写完整对象路径，见 sync-cos.ps1 cp 注；只传名单类对象，一律带 $cosNoCacheMeta） ----
+function Send-CosObject {
+    param([string]$LocalPath, [string]$CosObjectPath)
+    & $coscli -c $cfg cp $LocalPath $CosObjectPath --meta $cosNoCacheMeta
+    if ($LASTEXITCODE -ne 0) { throw ('coscli upload failed: ' + $CosObjectPath) }
+}
+
+# ---- 过渡期小文件上传（mods/<Mod>/update.json、versions.json）。名单 suite.json 不许走这里：必须经
+# Publish-Suite（它会同步写指纹 suite.ver） ----
 function Upload-File {
     param([string]$LocalPath, [string]$CosObjectPath)
-    & $coscli -c $cfg cp $LocalPath $CosObjectPath
-    if ($LASTEXITCODE -ne 0) { throw ('coscli upload failed: ' + $CosObjectPath) }
+    if ($CosObjectPath -eq 'cos://sl/suite.json') { throw 'suite.json 只能经 Publish-Suite 发布（要同步写指纹 suite.ver）' }
+    Send-CosObject $LocalPath $CosObjectPath
+}
+
+# ---- 名单发布唯一入口（全套件写 suite.json 的只有这里）：上传名单 → 用同一份本地字节算 MD5 写指纹
+# suite.ver → 带签名读回两者核对。指纹是客户端「名单没变就不下载名单」的依据（suite.ver 几十字节，省掉
+# 玩家每次启动的名单流量）；指纹与名单不一致 = 玩家看不到新版本，所以三条硬保证：
+#   ① 先名单后指纹（名单没传成功就不写指纹）② 指纹取自刚上传的那份文件，不另外计算
+#   ③ 传完读回核对，不一致抛错中止——重跑同一命令即修复 ----
+function Publish-Suite {
+    param([string]$LocalPath)
+    $md5 = (Get-FileHash -Algorithm MD5 -LiteralPath $LocalPath).Hash.ToLowerInvariant()
+    Send-CosObject $LocalPath 'cos://sl/suite.json'
+    $stamp = Join-Path $env:TEMP ('suite_' + [Guid]::NewGuid().ToString('N') + '.ver')
+    try {
+        [IO.File]::WriteAllText($stamp, $md5, (New-Object Text.UTF8Encoding($false)))
+        Send-CosObject $stamp 'cos://sl/suite.ver'
+    } finally { Remove-Item -LiteralPath $stamp -ErrorAction SilentlyContinue }
+    Assert-SuiteStamp $md5 (Read-CosBytes ($cosBase + '/suite.json')) (Read-CosText ($cosBase + '/suite.ver'))
+    Write-Host ('=== cos suite.json + suite.ver 已发布（指纹 ' + $md5 + '，读回核对通过）===')
+}
+
+# ---- 指纹一致性核对（纯函数，可单测）：桶内名单字节的 MD5、桶内指纹，都必须等于本地名单的 MD5 ----
+function Assert-SuiteStamp {
+    param([string]$Md5, [byte[]]$RosterBytes, [string]$Stamp)
+    $remoteMd5 = Get-Md5Hex $RosterBytes
+    $stamp = ([string]$Stamp).Trim()
+    if ($remoteMd5 -ne $Md5 -or $stamp -ne $Md5) {
+        throw ('名单指纹不一致，玩家可能看不到这次更新——重跑同一命令即可：本地=' + $Md5 + ' 桶内名单=' + $remoteMd5 + ' 桶内指纹=' + $stamp)
+    }
 }
 
 function Read-CosJsonOptional {
