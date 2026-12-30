@@ -331,7 +331,10 @@ A：Tier 0 即可——面板显示为"仅启停"页（与套件的柜子直达/
 | `suite`、`enabled`、`softDisable` | 不写：恒为套件清单、启停键恒为 `General:Enabled` |
 | `order`（分组与条目） | 不写：顺序 = 数组顺序 |
 | `def`、`opts`、`writeKeys`、`linkedSuffix` | 不写：cfg 里没有的键不显示；类型、选项、范围都以 cfg 反射为准 |
-| `type` | 只有特殊控件才写：`ucb`（配 `cabs`）、`actionOverride` / `bagOverride`（清单编辑器，取代顶层 `lists[]`，写在它该出现的分组里） |
+| `type` | 只有特殊控件才写：`ucb`（配 `cabs`）、`treeSelect`（配 `treeRef` 或内联 `tree`，支持层级多选与层级单选）、`pair`（固定双参数步进列，配 `axes`）、`pairList`（动态双参数清单，配 `entries`）、`actionOverride` / `bagOverride`（清单编辑器，取代顶层 `lists[]`，写在它该出现的分组里） |
+| `notice`（顶层） | 可选字符串（≤500 字）：在详情页 Hero 卡片底部渲染橙色「使用提醒」横幅 |
+| `groups[].note` / `badge` / `columns` | 分组标题栏右侧副说明 / 组级统一生效徽标（组内未写 `badge` 的项自动继承；设了组级 `badge` 的组行尾不再重复占宽） / 双参数表头与双轴默认值 `{ itemHeader, resultHeader, sep?, zeroLabel?, axes:[{ header, tag, min?, max?, step? }, ...] }` |
+| `trees`（顶层） | 树定义复用池 `{ "<treeId>": TreeNode[] }`（`mcSpec 3` 套件专属，旧版面板自动忽略并将 `treeSelect` 字符串项退化为文本框） |
 | `badge` | `now` / `reload` / `reboot`（`cold` 同义）；缺省 `cfg` |
 | `min` / `max` / `step` | 数值项写：`step` 只能来自清单；Bind 没写 `AcceptableValueRange` 的，范围也靠清单的 `min` / `max` |
 | `key` / `label` / `note` / `vis` / `cabs` / `usage` / `groups` | 同 mcSpec 2 |
@@ -355,6 +358,20 @@ A：Tier 0 即可——面板显示为"仅启停"页（与套件的柜子直达/
 
 从 mcSpec 2 迁移：删掉上表「不写」的字段和普通 `type`，`mcSpec` 改 3，顶层 `lists[]` 的每一项改成条目
 `{ key, label, badge, type: <kind> }` 放进对应分组即可（现有清单的数组顺序本来就等于 `order` 顺序，不用重排）。
+
+#### `treeSelect` 通用层级下拉（mcSpec 3 增量，仅套件生效）
+
+绑定 `ConfigEntry<string>`（多选默认逗号分隔，如 `"1001,1013"`，空串 `""` 表示空态；单选存单个值）。同一结构通过 `multiple` 通吃层级多选与层级单选：
+
+- **顶层 `trees`**：`{ "<treeId>": TreeNode[] }`；单个树节点深度上限 6 层、节点上限 512，空容器自动剪枝。
+- **`TreeNode` 字段**：`label`（必填）、`value`（可选；无则纯分组容器，有且有 `children` 则自带值父节点）、`exclusive`（默认 `false`；`true` 时勾父节点仅写父 `value` 并锁灰全部后代，**不因全勾子项自动折算**）、`checkable`（纯分组在多选下是否带三态全选框，默认顶层 `true`、子层 `false`）、`cols`（直属叶子列数 `1..6`，默认 `4`）、`color`（`#RGB`/`#RRGGBB` 色点）、`desc`（悬停提示）、`children`（递归子节点）。
+- **条目字段**（`type: "treeSelect"`）：`treeRef`（引用顶层 `trees` 键）或内联 `tree`、`multiple`（默认 `true`，`false` 为层级单选）、`emptyLabel`（空串占位文案，默认 `"未选择"`）、`sep`（分隔符，默认 `","`）、`searchable`（是否显示搜索框，默认 `true`）。
+
+#### 双参数步进列（`pair` / `pairList`，mcSpec 3 增量，仅套件生效）
+
+- **组级公共配置（`groups[]`）**：`note`（组头右侧副说明）、`badge`（组级统一生效徽标，条目省略 `badge` 时自动继承）、`columns`（`{ itemHeader, resultHeader, sep?, zeroLabel?, axes:[AxisCol, AxisCol] }`，`AxisCol = { header, tag, min?, max?, step? }`；`sep` 默认 `"×"`；`zeroLabel` 默认 `"原生"`，显式设为 `""` 关闭“0=原生”语义）。
+- **固定双参数行（`type: "pair"`）**：外层不写 `key`，改写长度固定为 2 的 `axes[]`——每轴二选一：① 可调轴 `{ key, native?, tag?, min?, max?, step? }`（绑定各自独立 `int`/`float` cfg 键，范围仍以 Bind 的 `AcceptableValueRange` 优先，缺省回落轴级→组级）；② 锁定轴 `{ fixed, fixedText? }`（不绑 cfg 键，显示锁图标）。可选行级 `nativeText`（原生胶囊覆写文案）与 `highlight`（行底色高亮）。轴带 `native` 且 `min <= 0` 时启用 0=原生、点 `+` 从 `native+step` 起跳、单轴补齐生效值与一键归零重置。
+- **动态双参数清单（`type: "pairList"`）**：绑定单个 `ConfigEntry<string>`（cfg 格式 `"id:WxH,id:WxH"`，删行还原原生）；配 `entries: [{ id, name, native?: [n0, n1], note? }]`（上限 256，`id` 可数字或字符串，禁含 `,`/`:`），可选 `placeholder`、`emptyText`、`valueSep`（默认 `"x"`，解析兼容 `x`/`X`）。
 
 ### 10.3 发布侧对应
 
