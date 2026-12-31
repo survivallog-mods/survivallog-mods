@@ -650,4 +650,39 @@ test('7. Fix Round 1 regressions: Update-MetaJson, resume HotfixPrevDir, fail-cl
   assert.equal(manMetaAfter.partial, true, 'non-AutoProbe without verified stamp must keep partial=true');
   assert.equal(manMetaAfter.interop_assembly_hash, 'PRIOR_HASH', 'must not wipe existing interop_assembly_hash');
   assert.equal(fs.existsSync(path.join(manVerDir, 'tables', '_DONE.txt')), true, 'manual tables should still be collected');
+  assert.equal(fs.existsSync(path.join(tmpGame, 'BepInEx', 'gamekb_tables')), false, 'empty BepInEx\\gamekb_tables dir must be removed after moving tables');
+});
+
+test('8. P2-10 regressions: Remove-EmptyDirSafe and ConvertTo-SafeJsonArray emit [] (never {}) for empty general', (t) => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gamekb-p210-'));
+  t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
+
+  const emptyDir = path.join(tmpDir, 'empty_tables');
+  const nonEmptyDir = path.join(tmpDir, 'nonempty_tables');
+  fs.mkdirSync(emptyDir, { recursive: true });
+  fs.mkdirSync(path.join(nonEmptyDir, '1.3.26019'), { recursive: true });
+
+  const out = runLibJson(`
+    Remove-EmptyDirSafe -Path ${psQuote(emptyDir)}
+    Remove-EmptyDirSafe -Path ${psQuote(nonEmptyDir)}
+    $jEmpty = '{"general":[]}' | ConvertFrom-Json
+    $jObj   = '{"general":{}}' | ConvertFrom-Json
+    $jNull  = '{"general":null}' | ConvertFrom-Json
+    $jArr   = '{"general":["warn1","warn2"]}' | ConvertFrom-Json
+    [ordered]@{
+      fromEmpty = ConvertTo-SafeJsonArray -Value $jEmpty.general
+      fromObj   = ConvertTo-SafeJsonArray -Value $jObj.general
+      fromNull  = ConvertTo-SafeJsonArray -Value $jNull.general
+      fromArr   = ConvertTo-SafeJsonArray -Value $jArr.general
+      fromMissing = ConvertTo-SafeJsonArray -Value $null
+    } | ConvertTo-Json -Depth 6 -Compress
+  `);
+
+  assert.equal(fs.existsSync(emptyDir), false, 'Remove-EmptyDirSafe must remove empty directory');
+  assert.equal(fs.existsSync(nonEmptyDir), true, 'Remove-EmptyDirSafe must preserve non-empty directory');
+  assert.ok(Array.isArray(out.fromEmpty) && out.fromEmpty.length === 0, 'empty [] general must serialize as JSON array []');
+  assert.ok(Array.isArray(out.fromObj) && out.fromObj.length === 0, 'empty {} general must serialize as JSON array []');
+  assert.ok(Array.isArray(out.fromNull) && out.fromNull.length === 0, 'null general must serialize as JSON array []');
+  assert.ok(Array.isArray(out.fromMissing) && out.fromMissing.length === 0, 'missing general must serialize as JSON array []');
+  assert.deepEqual(out.fromArr, ['warn1', 'warn2'], 'non-empty general array must preserve elements');
 });

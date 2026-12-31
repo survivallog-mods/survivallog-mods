@@ -257,13 +257,13 @@ function evaluateWorkshopContract(entry, contract, ctx = {}) {
     }
   }
 
-  // 6. Generators dry-run when official JSON changed
+  // 6. Generators dry-run when official JSON changed, diff baseline is missing, or forced
   const od = dw?.officialDataChanges;
-  const officialChanged = Boolean(
-    ctx.forceRunGenerators ||
-    (od && (od.addedItems?.length || od.removedItems?.length || od.recipeCombosAdded?.length || od.recipeCombosRemoved?.length || od.cookingCombosAdded?.length || od.cookingCombosRemoved?.length))
+  const dwChanged = Boolean(
+    od && (od.addedItems?.length || od.removedItems?.length || od.recipeCombosAdded?.length || od.recipeCombosRemoved?.length || od.cookingCombosAdded?.length || od.cookingCombosRemoved?.length)
   );
-  if (officialChanged && (ws.generators || []).length) {
+  const shouldRunGenerators = Boolean(!dw || dw.baselineMissing === true || dwChanged || ctx.forceRunGenerators === true);
+  if (shouldRunGenerators && (ws.generators || []).length) {
     const runner = typeof ctx.runGenerators === 'function' ? ctx.runGenerators : defaultDryRunGenerator;
     for (const genRel of ws.generators) {
       const r = runner(entry, genRel, ctx);

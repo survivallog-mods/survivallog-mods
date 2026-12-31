@@ -304,9 +304,8 @@ function extractModCandidates(entry, gamekbDir, opts = {}) {
   return pub;
 }
 
-function compileIgnorePatterns(contract) {
-  const list = Array.isArray(contract && contract.ignoreDrift) ? contract.ignoreDrift : [];
-  return list.map((p) => {
+function compilePatternList(list) {
+  return (Array.isArray(list) ? list : []).map((p) => {
     const esc = String(p).replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
     return new RegExp(`^${esc}$`);
   });
@@ -345,28 +344,29 @@ function canonicalTable(t) {
 
 function checkContractDrift(entry, contract, gamekbDir, opts = {}) {
   const ctr = contract || {};
-  const ignoreRes = compileIgnorePatterns(ctr);
+  const ignoreDriftRes = compilePatternList(ctr.ignoreDrift);
+  const ignoreStaleRes = [...ignoreDriftRes, ...compilePatternList(ctr.ignoreStale)];
   const drift = [], stale = [];
   const byKey = (a, b) => asciiSort(`${a.category}:${a.item}`, `${b.category}:${b.item}`);
 
   if (entry.modKind === 'workshop') {
     const cand = extractWorkshopCandidates(entry, gamekbDir, opts);
     const ws = ctr.workshop || {};
-    if (cand.format != null && ws.format !== cand.format && !isIgnored(ignoreRes, `format:${cand.format}`, 'format')) {
+    if (cand.format != null && ws.format !== cand.format && !isIgnored(ignoreDriftRes, `format:${cand.format}`, 'format')) {
       drift.push({ category: 'workshop', item: `format:${cand.format}`, detail: `mod.json format=${cand.format}, contract=${ws.format ?? 'missing'}` });
     }
-    if (cand.api != null && ws.api !== cand.api && !isIgnored(ignoreRes, `api:${cand.api}`, 'api')) {
+    if (cand.api != null && ws.api !== cand.api && !isIgnored(ignoreDriftRes, `api:${cand.api}`, 'api')) {
       drift.push({ category: 'workshop', item: `api:${cand.api}`, detail: `mod.json api=${cand.api}, contract=${ws.api ?? 'missing'}` });
-    } else if (cand.api == null && ws.api != null && !isIgnored(ignoreRes, `api:${ws.api}`, 'api')) {
+    } else if (cand.api == null && ws.api != null && !isIgnored(ignoreStaleRes, `api:${ws.api}`, 'api')) {
       stale.push({ category: 'workshop', item: `api:${ws.api}`, detail: `contract api=${ws.api} removed from mod.json` });
     }
     const cBlocks = new Set(ws.blocks || []), sBlocks = new Set(cand.blocks);
-    for (const b of sBlocks) if (!cBlocks.has(b) && !isIgnored(ignoreRes, `block:${b}`, b)) drift.push({ category: 'workshop', item: `block:${b}`, detail: `data/*.json block "${b}" not in contract` });
-    for (const b of cBlocks) if (!sBlocks.has(b) && !isIgnored(ignoreRes, `block:${b}`, b)) stale.push({ category: 'workshop', item: `block:${b}`, detail: `contract block "${b}" not found in data/*.json` });
+    for (const b of sBlocks) if (!cBlocks.has(b) && !isIgnored(ignoreDriftRes, `block:${b}`, b)) drift.push({ category: 'workshop', item: `block:${b}`, detail: `data/*.json block "${b}" not in contract` });
+    for (const b of cBlocks) if (!sBlocks.has(b) && !isIgnored(ignoreStaleRes, `block:${b}`, b)) stale.push({ category: 'workshop', item: `block:${b}`, detail: `contract block "${b}" not found in data/*.json` });
 
     const cEvents = new Set(ws.luaEvents || []), sEvents = new Set(cand.luaEvents);
-    for (const ev of sEvents) if (!cEvents.has(ev) && !isIgnored(ignoreRes, `luaEvent:${ev}`, ev)) drift.push({ category: 'workshop', item: `luaEvent:${ev}`, detail: `official Lua event "${ev}" not in contract` });
-    for (const ev of cEvents) if (!sEvents.has(ev) && !isIgnored(ignoreRes, `luaEvent:${ev}`, ev)) stale.push({ category: 'workshop', item: `luaEvent:${ev}`, detail: `contract luaEvent "${ev}" not found in scripts` });
+    for (const ev of sEvents) if (!cEvents.has(ev) && !isIgnored(ignoreDriftRes, `luaEvent:${ev}`, ev)) drift.push({ category: 'workshop', item: `luaEvent:${ev}`, detail: `official Lua event "${ev}" not in contract` });
+    for (const ev of cEvents) if (!sEvents.has(ev) && !isIgnored(ignoreStaleRes, `luaEvent:${ev}`, ev)) stale.push({ category: 'workshop', item: `luaEvent:${ev}`, detail: `contract luaEvent "${ev}" not found in scripts` });
     return { drift: drift.sort(byKey), stale: stale.sort(byKey), disabledSources: [] };
   }
 
@@ -380,27 +380,27 @@ function checkContractDrift(entry, contract, gamekbDir, opts = {}) {
     const item = sh.member && sh.member !== '*' ? `${sh.type}.${sh.member}` : sh.type;
     if (seenHookItem.has(item)) continue;
     seenHookItem.add(item);
-    if (isIgnored(ignoreRes, item, sh.type, `hooks:${item}`)) continue;
+    if (isIgnored(ignoreDriftRes, item, sh.type, `hooks:${item}`)) continue;
     if (!ctrHooks.some((ch) => hooksMatch(sh, ch))) drift.push({ category: 'hooks', item, detail: `source ${sh.kind} not in contract` });
   }
   for (const ch of ctrHooks) {
     const item = ch.member && ch.member !== '*' ? `${ch.type}.${ch.member}` : ch.type;
-    if (isIgnored(ignoreRes, item, ch.type, `hooks:${item}`)) continue;
+    if (isIgnored(ignoreStaleRes, item, ch.type, `hooks:${item}`)) continue;
     if (!allSrcHooks.some((sh) => hooksMatch(sh, ch))) stale.push({ category: 'hooks', item, detail: `contract ${ch.kind || 'hook'} not found in source` });
   }
 
   const sTables = new Set(cand.tables.map((t) => t.table));
   const cTables = new Set((ctr.tables || []).map(canonicalTable).filter(Boolean));
-  for (const t of sTables) if (!cTables.has(t) && !isIgnored(ignoreRes, t, `tables:${t}`)) drift.push({ category: 'tables', item: t, detail: 'source config table not in contract' });
-  for (const t of cTables) if (!sTables.has(t) && !isIgnored(ignoreRes, t, `tables:${t}`)) stale.push({ category: 'tables', item: t, detail: 'contract config table not found in source' });
+  for (const t of sTables) if (!cTables.has(t) && !isIgnored(ignoreDriftRes, t, `tables:${t}`)) drift.push({ category: 'tables', item: t, detail: 'source config table not in contract' });
+  for (const t of cTables) if (!sTables.has(t) && !isIgnored(ignoreStaleRes, t, `tables:${t}`)) stale.push({ category: 'tables', item: t, detail: 'contract config table not found in source' });
 
   const sNotifies = new Set(cand.events.filter((e) => e.kind === 'notify').map((e) => canonicalNotify(e.name)));
   const cNotifies = new Map();
   for (const e of ctr.events || []) {
     if (e && (e.kind === 'notify' || String(e.name || '').includes('EnumNotify_'))) cNotifies.set(canonicalNotify(e.name), e.name);
   }
-  for (const n of sNotifies) if (!cNotifies.has(n) && !isIgnored(ignoreRes, n, `events:${n}`)) drift.push({ category: 'events', item: n, detail: 'source EnumNotify not in contract' });
-  for (const [canon, orig] of cNotifies) if (!sNotifies.has(canon) && !isIgnored(ignoreRes, canon, orig, `events:${canon}`)) stale.push({ category: 'events', item: orig, detail: 'contract EnumNotify not found in source' });
+  for (const n of sNotifies) if (!cNotifies.has(n) && !isIgnored(ignoreDriftRes, n, `events:${n}`)) drift.push({ category: 'events', item: n, detail: 'source EnumNotify not in contract' });
+  for (const [canon, orig] of cNotifies) if (!sNotifies.has(canon) && !isIgnored(ignoreStaleRes, canon, orig, `events:${canon}`)) stale.push({ category: 'events', item: orig, detail: 'contract EnumNotify not found in source' });
 
   return { drift: drift.sort(byKey), stale: stale.sort(byKey), disabledSources: cand.disabledSources };
 }

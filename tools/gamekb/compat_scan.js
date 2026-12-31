@@ -1,5 +1,5 @@
 // compat_scan.js — 双轨全套件兼容性扫描编排器（Gate 0 + Pass 1/2 + 6 维契约 + 漂移检查）
-// CLI: node compat_scan.js <verDir> [--mod <Name>] [--build-all] [--game-dir <dir>] [--workspace <dir>] [--prev-ver <dir>]
+// CLI: node compat_scan.js <verDir> [--mod <Name>] [--build-all] [--run-generators] [--game-dir <dir>] [--workspace <dir>] [--prev-ver <dir>]
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
@@ -84,18 +84,9 @@ function checkGate0(verDir, gameDir, prevVerDir) {
   const unityVersionChanged = Boolean(unityVersion && prevUnityVersion && unityVersion !== prevUnityVersion);
 
   return {
-    injectionChainOk,
-    injectionMissing,
-    interopFresh,
-    interopReason,
-    snapshotComplete,
-    snapshotReasons,
-    unityVersion,
-    prevUnityVersion,
-    unityVersionChanged,
-    partialScan: !injectionChainOk || !interopFresh || !snapshotComplete,
-    prevVerDir: prevDir,
-    meta,
+    injectionChainOk, injectionMissing, interopFresh, interopReason, snapshotComplete, snapshotReasons,
+    unityVersion, prevUnityVersion, unityVersionChanged,
+    partialScan: !injectionChainOk || !interopFresh || !snapshotComplete, prevVerDir: prevDir, meta,
   };
 }
 
@@ -125,7 +116,7 @@ function selectBepInExBinary(entry, gameDir) {
 
 function isExemptDirtyPath(relPath) {
   const norm = String(relPath).replace(/\\/g, '/').replace(/^"|"$/g, '').trim();
-  return /(?:^|\/)(?:CHANGELOG\.md|DESIGN\.md|README\.md|game-contract\.json)$/i.test(norm) || /(?:^|\/)docs\//i.test(norm);
+  return /(?:^|\/)(?:CHANGELOG\.md|DESIGN\.md|README\.md|VERIFY\.md|game-contract\.json)$/i.test(norm) || /(?:^|\/)(?:docs|发版物料)\//i.test(norm);
 }
 
 function isRepoDirty(entry) {
@@ -188,6 +179,27 @@ function computeUnitLevel(findings, isDirty) {
   return maxLvl;
 }
 
+function buildDiffSummary(di, dw, dt, dws) {
+  const z = !dw ? 0 : (dw.root?.zoomHits?.length || 0)
+    + Object.values(dw.pages?.changed || {}).reduce((n, p) => n + (p?.zoomHits?.length || 0), 0)
+    + Object.values(dw.pages?.addedDetails || {}).reduce((n, p) => n + (p?.zoomHits?.length || 0), 0);
+  return {
+    il2cpp: { baselineMissing: Boolean(!di || di.baselineMissing), added: (di?.added || []).length, removed: (di?.removed || []).length, changed: Object.keys(di?.changed || {}).length },
+    webui: { baselineMissing: Boolean(!dw || dw.baselineMissing), rootChanged: Boolean(dw?.root?.changed), pagesAdded: (dw?.pages?.added || []).length, pagesRemoved: (dw?.pages?.removed || []).length, pagesChanged: Object.keys(dw?.pages?.changed || {}).length, zoomHits: z },
+    tables: { baselineMissing: Boolean(!dt || dt.baselineMissing), added: (dt?.addedTables || []).length, removed: (dt?.removedTables || []).length, changed: Object.keys(dt?.changedTables || {}).length },
+    workshopApi: { baselineMissing: Boolean(!dws || dws.baselineMissing), formatMax: dws?.formatMax ?? null, apiMax: dws?.apiMax ?? null, changelogAdded: (dws?.changelogAdded || []).length },
+  };
+}
+
+function formatDiffLine(ds) {
+  if (!ds) return '';
+  const il = ds.il2cpp.baselineMissing ? 'baselineMissing' : `+${ds.il2cpp.added}/-${ds.il2cpp.removed}/~${ds.il2cpp.changed}`;
+  const wb = ds.webui.baselineMissing ? 'baselineMissing' : `${ds.webui.rootChanged ? 'Root, ' : ''}+${ds.webui.pagesAdded}/-${ds.webui.pagesRemoved}/~${ds.webui.pagesChanged}页, zoom=${ds.webui.zoomHits}`;
+  const tb = ds.tables.baselineMissing ? 'baselineMissing' : `+${ds.tables.added}/-${ds.tables.removed}/~${ds.tables.changed}表`;
+  const ws = `format=${ds.workshopApi.formatMax ?? '?'}/api=${ds.workshopApi.apiMax ?? '?'}${ds.workshopApi.baselineMissing ? ' (baselineMissing)' : `, changelog=+${ds.workshopApi.changelogAdded}`}`;
+  return `il2cpp (${il}) | webui (${wb}) | tables (${tb}) | workshop_api (${ws})`;
+}
+
 function runCompatScan(opts) {
   const verDir = path.resolve(opts.verDir);
   const gameDir = path.resolve(opts.gameDir || DEFAULT_GAME_DIR);
@@ -203,25 +215,13 @@ function runCompatScan(opts) {
   const diffWorkshop = safeReadJson(path.join(verDir, 'diffs', 'diff_workshop_api.json'));
   const abiRunner = typeof opts.runAbiCheck === 'function' ? opts.runAbiCheck : createAbiCheckRunner(workspace);
 
-  const interopArgs = [
-    '--interop', path.join(gameDir, 'BepInEx', 'interop'),
-    '--core', path.join(gameDir, 'BepInEx', 'core'),
-    '--dotnet', path.join(gameDir, 'dotnet'),
-  ];
+  const interopArgs = ['--interop', path.join(gameDir, 'BepInEx', 'interop'), '--core', path.join(gameDir, 'BepInEx', 'core'), '--dotnet', path.join(gameDir, 'dotnet')];
   const canRunAbi = gate0.injectionChainOk && gate0.interopFresh;
   const sharedCtx = {
-    verDir,
-    prevVerDir: gate0.prevVerDir,
-    gameDir,
-    meta: gate0.meta,
-    dumpTypes,
-    diffIl2cpp,
-    diffWebui,
-    diffTables,
-    diffWorkshop,
-    unityVersionChanged: gate0.unityVersionChanged,
-    modIcons: roster.modIcons,
-    runGenerators: opts.runGenerators,
+    verDir, prevVerDir: gate0.prevVerDir, gameDir, meta: gate0.meta, dumpTypes,
+    diffIl2cpp, diffWebui, diffTables, diffWorkshop,
+    unityVersionChanged: gate0.unityVersionChanged, modIcons: roster.modIcons,
+    runGenerators: opts.runGenerators, forceRunGenerators: Boolean(opts.forceRunGenerators),
   };
 
   // Evaluate ModShared first so findings propagate to consumers
@@ -340,7 +340,7 @@ function runCompatScan(opts) {
 
     const level = computeUnitLevel(findings, isDirty);
     if (level.startsWith('DIRTY_SKIP')) tags.push(level);
-    else if (isDirty && level !== 'GREEN') tags.push('DIRTY');
+    else if (isDirty) tags.push('DIRTY');
     units.push({ name: entry.name, modKind: 'bepinex', binSource, isDirty, dirtyFiles, level, tags: [...new Set(tags)], findings, drift, stale, disabledSources });
   }
 
@@ -362,32 +362,25 @@ function runCompatScan(opts) {
     }
     const level = computeUnitLevel(findings, isDirty);
     if (level.startsWith('DIRTY_SKIP')) tags.push(level);
-    else if (isDirty && level !== 'GREEN') tags.push('DIRTY');
+    else if (isDirty) tags.push('DIRTY');
     units.push({ name: entry.name, modKind: 'workshop', binSource: 'workshop', isDirty, dirtyFiles, level, tags: [...new Set(tags)], findings, drift, stale, disabledSources: [] });
   }
 
   if (!filterMod || filterMod === 'ModShared') units.push(modSharedUnit);
 
+  const { prevVerDir: _p, meta: _m, ...gate0Out } = gate0;
   const report = {
     version: path.basename(verDir),
     scannedAt: new Date().toISOString(),
-    gate0: {
-      injectionChainOk: gate0.injectionChainOk,
-      injectionMissing: gate0.injectionMissing,
-      interopFresh: gate0.interopFresh,
-      interopReason: gate0.interopReason,
-      snapshotComplete: gate0.snapshotComplete,
-      snapshotReasons: gate0.snapshotReasons,
-      unityVersion: gate0.unityVersion,
-      prevUnityVersion: gate0.prevUnityVersion,
-      unityVersionChanged: gate0.unityVersionChanged,
-      partialScan: gate0.partialScan,
-    },
+    gate0: gate0Out,
+    diffSummary: buildDiffSummary(diffIl2cpp, diffWebui, diffTables, diffWorkshop),
     units,
   };
 
-  writeJson(path.join(verDir, 'compat_report.json'), report);
-  writeUtf8(path.join(verDir, 'compat_report.md'), formatCompatMarkdown(report));
+  if (!filterMod) {
+    writeJson(path.join(verDir, 'compat_report.json'), report);
+    writeUtf8(path.join(verDir, 'compat_report.md'), formatCompatMarkdown(report));
+  }
   return report;
 }
 
@@ -402,14 +395,16 @@ function formatCompatMarkdown(report) {
     ].filter(Boolean).join('；');
     lines.push(`> **[PARTIAL_SCAN]** 前置门禁未全绿：${reasons}。ABI 结论受限，禁止按 GREEN 放行。`, '');
   }
-  lines.push(`- 注入链：${g.injectionChainOk ? 'OK' : 'FAIL'} | interop 新鲜度：${g.interopFresh ? 'OK' : 'STALE'} | 快照完整：${g.snapshotComplete ? 'OK' : 'PARTIAL'} | Unity：${g.unityVersion || 'unknown'}${g.unityVersionChanged ? ` (CHANGED from ${g.prevUnityVersion})` : ''}`, '');
+  lines.push(`- 注入链：${g.injectionChainOk ? 'OK' : 'FAIL'} | interop 新鲜度：${g.interopFresh ? 'OK' : 'STALE'} | 快照完整：${g.snapshotComplete ? 'OK' : 'PARTIAL'} | Unity：${g.unityVersion || 'unknown'}${g.unityVersionChanged ? ` (CHANGED from ${g.prevUnityVersion})` : ''}`);
+  if (report.diffSummary) lines.push(`- 四层 diff：${formatDiffLine(report.diffSummary)}`);
+  lines.push('');
   lines.push('| 单元 | 轨道 | 二进制来源 | 级别 | 标签 | 命中摘要 |');
   lines.push('|---|---|---|---|---|---|');
   for (const u of report.units) {
     const summary = u.findings.length ? u.findings.slice(0, 2).map((f) => `${f.code}: ${f.detail}`).join('; ') : '无异常';
     lines.push(`| ${u.name} | ${u.modKind} | ${u.binSource} | ${u.level} | ${u.tags.join(', ') || '-'} | ${summary.replace(/\|/g, '\\|')} |`);
   }
-  const detailed = report.units.filter((u) => u.findings.length || u.drift?.length || u.stale?.length || u.disabledSources?.length);
+  const detailed = report.units.filter((u) => u.findings.length || u.drift?.length || u.stale?.length || u.disabledSources?.length || u.dirtyFiles?.length);
   if (detailed.length) {
     lines.push('', '## 异常与提示详情');
     for (const u of detailed) {
@@ -424,8 +419,36 @@ function formatCompatMarkdown(report) {
   return lines.join('\n') + '\n';
 }
 
+function formatCliSummary(report, opts = {}) {
+  const g = report.gate0;
+  const gStr = `inj=${g.injectionChainOk ? 'OK' : 'FAIL'} interop=${g.interopFresh ? 'OK' : 'STALE'} snap=${g.snapshotComplete ? 'OK' : 'PARTIAL'}${g.partialScan ? ' [PARTIAL_SCAN]' : ''}`;
+  if (opts.mod) {
+    const u = report.units[0];
+    const out = [`[compat_scan --mod ${opts.mod}] ${report.version} | Gate0: ${gStr}`];
+    if (u) {
+      out.push(`unit=${u.name} (${u.modKind}, ${u.binSource}) level=${u.level} tags=[${u.tags.join(', ') || '-'}]`);
+      for (const f of u.findings) out.push(`  - [D${f.dim}][${f.level}] ${f.code}: ${f.detail}`);
+      for (const d of u.drift || []) out.push(`  - [DRIFT] ${d.category}:${d.item}: ${d.detail}`);
+      for (const s of u.stale || []) out.push(`  - [STALE] ${s.category}:${s.item}: ${s.detail}`);
+      if (u.dirtyFiles?.length) out.push(`  - [DIRTY] ${u.dirtyFiles.join(', ')}`);
+      if (!u.findings.length && !u.drift?.length && !u.stale?.length) out.push('  (no findings, 0 drift, 0 stale)');
+    }
+    return out.join('\n') + '\n';
+  }
+  const counts = {};
+  for (const u of report.units) counts[u.level] = (counts[u.level] || 0) + 1;
+  const lvlSummary = Object.entries(counts).map(([k, v]) => `${k}=${v}`).join(', ');
+  const out = [
+    `[compat_scan] ${report.version} | Gate0: ${gStr} | Unity: ${g.unityVersion || 'unknown'}`,
+    `diffs: ${formatDiffLine(report.diffSummary)}`,
+    `units (${report.units.length}): ${lvlSummary}`,
+  ];
+  if (opts.verDir) out.push(`report: ${path.join(path.resolve(opts.verDir), 'compat_report.md')}`);
+  return out.join('\n') + '\n';
+}
+
 function parseCli(argv) {
-  const o = { verDir: null, mod: null, buildAll: false, gameDir: DEFAULT_GAME_DIR, workspace: DEFAULT_WORKSPACE, prevVerDir: null };
+  const o = { verDir: null, mod: null, buildAll: false, forceRunGenerators: false, gameDir: DEFAULT_GAME_DIR, workspace: DEFAULT_WORKSPACE, prevVerDir: null };
   const reqVal = (flag, i) => {
     const v = argv[i + 1];
     if (!v || v.startsWith('--')) { console.error(`missing value for ${flag}`); process.exit(2); }
@@ -435,6 +458,7 @@ function parseCli(argv) {
     const a = argv[i];
     if (a === '--mod') o.mod = reqVal(a, i++);
     else if (a === '--build-all') o.buildAll = true;
+    else if (a === '--run-generators') o.forceRunGenerators = true;
     else if (a === '--game-dir') o.gameDir = reqVal(a, i++);
     else if (a === '--workspace') o.workspace = reqVal(a, i++);
     else if (a === '--prev-ver') o.prevVerDir = reqVal(a, i++);
@@ -450,16 +474,17 @@ function computeExitCode(report) {
   return bad ? 1 : 0;
 }
 
-module.exports = { runCompatScan, checkGate0, selectBepInExBinary, isRepoDirty, formatCompatMarkdown, computeExitCode };
+module.exports = { runCompatScan, checkGate0, selectBepInExBinary, isRepoDirty, formatCompatMarkdown, formatCliSummary, computeExitCode };
 
 if (require.main === module) {
   const opts = parseCli(process.argv.slice(2));
   if (!opts.verDir || !dirExists(opts.verDir)) {
-    console.error('usage: node compat_scan.js <verDir> [--mod <Name>] [--build-all] [--game-dir <dir>] [--workspace <dir>] [--prev-ver <dir>]');
+    console.error('usage: node compat_scan.js <verDir> [--mod <Name>] [--build-all] [--run-generators] [--game-dir <dir>] [--workspace <dir>] [--prev-ver <dir>]');
     process.exit(2);
   }
   try {
     const report = runCompatScan(opts);
+    process.stdout.write(formatCliSummary(report, opts));
     process.exit(computeExitCode(report));
   } catch (err) {
     console.error(err.stack || err.message);

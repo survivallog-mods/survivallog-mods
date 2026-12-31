@@ -551,3 +551,72 @@ test('用例 8（Fix Round 2 回归）：跨 DLL 多元数与同 DLL 泛型/非�
     ['<Enumerate>d__4', '<get_Keys>d__25`2']
   );
 });
+
+test('用例 9（P1-7 回归）：过滤本地函数/lambda 闭包噪音（<*>g__/*b__/DisplayClass 及紧邻 [CompilerGenerated]），严格保留 <*>d__* 状态机与 k__BackingField', (t) => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dumpdiff-p17-'));
+  t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
+
+  const oldDump = writeTempFile(tmpDir, 'old.cs', [
+    '// Namespace: GameCore.HotUpdate',
+    'public class ClosureOnlyShift // TypeDefIndex: 10',
+    '{',
+    '\tpublic void RealMethod() { }',
+    '\t[CompilerGenerated]',
+    '\tinternal static int <Calc>g__Add|143_0(int x, ref ClosureOnlyShift.<>c__DisplayClass143_0 ) { }',
+    '\t[CompilerGenerated]',
+    '\tprivate void <Run>b__12_0() { }',
+    '}',
+    '',
+    '// Namespace: GameCore.HotUpdate',
+    'public class SaveWithStateMachine // TypeDefIndex: 11',
+    '{',
+    '\t[CompilerGenerated]',
+    '\tinternal static void <Load>g__Helper|10_0(ref SaveWithStateMachine.<>c__DisplayClass10_0 ) { }',
+    '\tpublic void Save() { }',
+    '}',
+  ].join('\n'));
+
+  const newDump = writeTempFile(tmpDir, 'new.cs', [
+    '// Namespace: GameCore.HotUpdate',
+    'public class ClosureOnlyShift // TypeDefIndex: 10',
+    '{',
+    '\tpublic void RealMethod() { }',
+    '\t[CompilerGenerated]',
+    '\tinternal static int <Calc>g__Add|147_0(int x, ref ClosureOnlyShift.<>c__DisplayClass147_0 ) { }',
+    '\t[CompilerGenerated]',
+    '\tprivate void <Run>b__15_0() { }',
+    '}',
+    '',
+    '// Namespace: GameCore.HotUpdate',
+    'public class SaveWithStateMachine // TypeDefIndex: 11',
+    '{',
+    '\t[CompilerGenerated]',
+    '\tprivate int <NewProp>k__BackingField;',
+    '\tpublic int NewProp { get; set; }',
+    '\t[CompilerGenerated]',
+    '\tinternal static void <Load>g__Helper|18_0(ref SaveWithStateMachine.<>c__DisplayClass18_0 ) { }',
+    '\t[AsyncStateMachine(typeof(SaveWithStateMachine.<SaveAsync>d__22))]',
+    '\tpublic void SaveAsync() { }',
+    '\tpublic void Save() { }',
+    '}',
+    '',
+    '// Namespace: ',
+    '[CompilerGenerated]',
+    'private struct SaveWithStateMachine.<SaveAsync>d__22 : IAsyncStateMachine // TypeDefIndex: 12',
+    '{',
+    '\tpublic int <>1__state; // 0x0',
+    '}',
+  ].join('\n'));
+
+  const diff = dumpdiff.diffDumps(dumpdiff.parseDump(oldDump), dumpdiff.parseDump(newDump));
+  assert.equal(diff.changed['GameCore.HotUpdate.ClosureOnlyShift'], undefined, 'closure/lambda-only shift must produce 0 member diff');
+
+  const smChg = diff.changed['GameCore.HotUpdate.SaveWithStateMachine'];
+  assert.ok(smChg, 'SaveWithStateMachine must be in changed');
+  assert.deepEqual(smChg.removedLines, [], 'closure index shift must NOT leak into removedLines');
+  assert.ok(smChg.addedLines.some((l) => l.includes('NewProp { get; set; }')), 'real property must be preserved');
+  assert.ok(smChg.addedLines.some((l) => l.includes('<NewProp>k__BackingField')), 'k__BackingField must be preserved');
+  assert.ok(smChg.addedLines.some((l) => l.includes('<SaveAsync>d__22')), 'state machine attribute must be preserved');
+  assert.equal(smChg.addedLines.some((l) => /g__|b__|<>c__DisplayClass/.test(l)), false, 'closure/lambda lines must be filtered out');
+  assert.deepEqual(smChg.newStateMachines, ['<SaveAsync>d__22'], 'newStateMachines tracking must be strictly preserved');
+});

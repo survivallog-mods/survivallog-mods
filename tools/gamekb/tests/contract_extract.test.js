@@ -502,3 +502,82 @@ test('Test 7 (Fix Round 1): GetDeclaredMethods vs contract, reflect-type non-mas
     `contract reflect-type must NOT mask HarmonyPatch FallMapPoint, got ${JSON.stringify(maskDrift.drift)}`
   );
 });
+
+test('Test 8 (P1-6): ignoreStale filters STALE only and NEVER masks DRIFT, while ignoreDrift stays backwards compatible', (t) => {
+  const { checkContractDrift } = require(extractScriptPath);
+  const { parseCsproj } = require(path.join(toolsDir, 'lib', 'fs_helpers.js'));
+
+  const tmp = mkTmp(t, 'ignore-stale-');
+  const projDir = path.join(tmp, 'StaleMod', 'SurvivalLog.StaleMod');
+  const csprojPath = writeTmp(tmp, 'StaleMod/SurvivalLog.StaleMod/SurvivalLog.StaleMod.csproj', '<Project Sdk="Microsoft.NET.Sdk"></Project>');
+  writeTmp(tmp, 'StaleMod/SurvivalLog.StaleMod/Hooks.cs', [
+    'using HarmonyLib;',
+    'using GameCore.HotUpdate;',
+    'namespace SurvivalLog.StaleMod {',
+    '  [HarmonyPatch(typeof(GameCore.HotUpdate.RealDrifted), "LiveMethod")]',
+    '  static class LivePatch { static void Prefix() {} }',
+    '  [HarmonyPatch(typeof(GameCore.HotUpdate.LegacyIgnored), "SkipBoth")]',
+    '  static class SkipPatch { static void Prefix() {} }',
+    '  static class Tables { static void Use() { var d = cm._Config_LiveTable_Dict; } }',
+    '}',
+  ].join('\n'));
+
+  const entry = {
+    name: 'StaleMod',
+    modKind: 'bepinex',
+    repoDir: path.join(tmp, 'StaleMod'),
+    projDir,
+    csprojPath,
+    contractPath: path.join(projDir, 'game-contract.json'),
+    csprojInfo: parseCsproj(csprojPath),
+  };
+
+  const contract = {
+    contractSpec: 1,
+    verifiedGamekb: '',
+    ignoreDrift: ['hooks:GameCore.HotUpdate.LegacyIgnored.*'],
+    ignoreStale: [
+      'hooks:GameCore.HotUpdate.DynamicLoop.*',
+      'hooks:GameCore.HotUpdate.RealDrifted.LiveMethod',
+      'tables:Config_LiveTable',
+      'tables:Config_DynamicOnly',
+    ],
+    hooks: [
+      { type: 'GameCore.HotUpdate.DynamicLoop', member: 'PatchedInLoop', kind: 'harmony' },
+      { type: 'GameCore.HotUpdate.LegacyIgnored', member: 'OldRemoved', kind: 'harmony' },
+      { type: 'GameCore.HotUpdate.TrulyStale', member: 'Gone', kind: 'harmony' },
+    ],
+    tables: [
+      { table: 'Config_DynamicOnly', cols: ['ID'] },
+    ],
+  };
+
+  const res = checkContractDrift(entry, contract, path.join(tmp, 'empty-kb'));
+  const driftItems = res.drift.map((d) => `${d.category}:${d.item}`);
+  const staleItems = res.stale.map((s) => `${s.category}:${s.item}`);
+
+  // ignoreStale MUST NOT mask DRIFT even when matching RealDrifted.LiveMethod or Config_LiveTable
+  assert.ok(driftItems.includes('hooks:GameCore.HotUpdate.RealDrifted.LiveMethod'), `ignoreStale must NOT mask hook drift: ${JSON.stringify(driftItems)}`);
+  assert.ok(driftItems.includes('tables:Config_LiveTable'), `ignoreStale must NOT mask table drift: ${JSON.stringify(driftItems)}`);
+  // ignoreDrift continues to mask both drift and stale
+  assert.equal(driftItems.some((x) => x.includes('LegacyIgnored')), false, 'ignoreDrift must still mask drift');
+  assert.equal(staleItems.some((x) => x.includes('LegacyIgnored')), false, 'ignoreDrift must still mask stale');
+  // ignoreStale suppresses matching stale entries without suppressing non-matching stale
+  assert.equal(staleItems.some((x) => x.includes('DynamicLoop')), false, 'ignoreStale must suppress matching hook stale');
+  assert.equal(staleItems.some((x) => x.includes('Config_DynamicOnly')), false, 'ignoreStale must suppress matching table stale');
+  assert.ok(staleItems.includes('hooks:GameCore.HotUpdate.TrulyStale.Gone'), `unmatched stale must remain: ${JSON.stringify(staleItems)}`);
+
+  // Workshop ignoreStale: suppresses stale block/luaEvent without masking drift
+  const modDir = path.join(tmp, 'mods', 'ws_stale');
+  const modJsonPath = writeTmp(modDir, 'mod.json', { format: 23, api: 10 });
+  writeTmp(modDir, 'data/c.json', { items: [], drifted_block: [] });
+  const wsEntry = { name: 'ws_stale', modKind: 'workshop', repoDir: tmp, modDir, modJsonPath, contractPath: path.join(tmp, 'c.json') };
+  const wsRes = checkContractDrift(wsEntry, {
+    contractSpec: 1,
+    modKind: 'workshop',
+    ignoreStale: ['block:drifted_block', 'block:dynamic_stale_block'],
+    workshop: { format: 23, api: 10, blocks: ['items', 'dynamic_stale_block'] },
+  }, path.join(tmp, 'empty-kb'));
+  assert.ok(wsRes.drift.some((d) => d.item === 'block:drifted_block'), 'workshop ignoreStale must NOT mask block drift');
+  assert.deepEqual(wsRes.stale, [], 'workshop ignoreStale must suppress matching stale block');
+});

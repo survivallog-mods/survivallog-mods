@@ -8,6 +8,8 @@ const path = require('node:path');
 const DECL_RE = /^(?:(?:public|private|internal|protected|static|sealed|abstract|readonly|ref|unsafe|partial)\s+)*(class|struct|interface|enum)\s+(.+?)(?=\s*(?::|\/\/|\{|$)|\s+where\b)/;
 const IMG_RE = /^\/\/ Image (\d+): (.+?) - (\d+)$/;
 const SM_KEY_RE = /^(.+)\.(<[^>]+>d__\d+(?:`\d+)?)$/;
+const COMPILER_NOISE_LINE_RE = /(?:<[^>]*>(?:g|b)__|<>c__DisplayClass)/;
+const STATE_MACHINE_LINE_RE = /<[^>]+>d__\d+/;
 const INT_CONST_TYPES = new Set(['int', 'long', 'uint', 'ulong', 'short', 'ushort', 'byte', 'sbyte']);
 
 function cleanLine(line) {
@@ -136,16 +138,28 @@ function sortKeys(a, b) {
   return gameFirst(a) - gameFirst(b) || a.localeCompare(b);
 }
 
+function filterMemberBody(body) {
+  const out = [];
+  for (const raw of body) {
+    const l = raw.trim();
+    if (!l) continue;
+    if (!STATE_MACHINE_LINE_RE.test(l) && COMPILER_NOISE_LINE_RE.test(l)) {
+      if (out.length && out[out.length - 1] === '[CompilerGenerated]') out.pop();
+      continue;
+    }
+    out.push(l);
+  }
+  return out;
+}
+
 function diffBodyLines(oldBody, newBody) {
   const oSet = new Map();
-  for (const raw of oldBody) {
-    const l = raw.trim();
-    if (l) oSet.set(l, (oSet.get(l) || 0) + 1);
+  for (const l of filterMemberBody(oldBody)) {
+    oSet.set(l, (oSet.get(l) || 0) + 1);
   }
   const nSet = new Map();
-  for (const raw of newBody) {
-    const l = raw.trim();
-    if (l) nSet.set(l, (nSet.get(l) || 0) + 1);
+  for (const l of filterMemberBody(newBody)) {
+    nSet.set(l, (nSet.get(l) || 0) + 1);
   }
   const addedLines = [];
   const removedLines = [];

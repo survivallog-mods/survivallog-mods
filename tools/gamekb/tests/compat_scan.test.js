@@ -564,7 +564,7 @@ test('测试 4（WebUI REVIEW(UI) 与高级规则 + 维度 3/5）：inject 变�
         added: [],
         removed: [],
         changed: {
-          'GameCore.HotUpdate.GameSaveData': { addedLines: ['public int NewField;'], removedLines: [], newStateMachines: [] },
+          'GameCore.HotUpdate.GameSaveData': { addedLines: ['public int NewField;'], removedLines: ['public int OldField;'], newStateMachines: [] },
         },
       },
       diffWebui: {
@@ -1042,4 +1042,229 @@ test('测试 9（Fix Round 1 回归）：Redux 全名/短名与 Show 命名空�
     peCtx
   );
   assert.ok(peCtx._peCache, '_peCache must persist on original ctx');
+});
+
+test('测试 10（冷启动实战优化回归 P0/P1/P2）：diffLines watchPatterns、Root/files 过滤、--mod 不覆写、baselineMissing 干跑、SAVE_TYPE_ADDED_ONLY、diffSummary/stdout、GREEN DIRTY 与豁免', (t) => {
+  const { runCompatScan, isRepoDirty } = require(compatScanPath);
+  const { evaluateBepInExContract } = require(contractEvalPath);
+  const { evaluateWorkshopContract } = require(workshopEvalPath);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'compat-opt-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+  const verDir = createBaseVerDir(tmp, '2026-12-30_27783103');
+  writeText(path.join(verDir, 'webui', 'Root.html'), '<div id="iframe-container"></div>\n');
+  writeText(path.join(verDir, 'webui', 'webui-seal.js'), 'window.drawSeal = function() {};\n');
+  writeText(path.join(verDir, 'webui', 'UI', 'ShopUI', 'ShopUI.html'), '<script>document.body.style.zoom = 0.85; const x = 1;</script>\n');
+  writeText(path.join(verDir, 'webui', 'UI', 'ToolTable', 'ToolTable.html'), '<div class="tt"></div>\n');
+  writeText(path.join(verDir, 'webui', 'UI', 'BrandNew', 'BrandNew.html'), '<script>createViewportFit({});</script>\n');
+
+  // P0-1 + P1-5 + P1-7 via evaluateBepInExContract
+  const evNoFalseHit = evaluateBepInExContract(
+    { name: 'TestUiMod', modKind: 'bepinex' },
+    {
+      contractSpec: 1,
+      webui: {
+        pages: [
+          { dir: 'Root', mode: 'inject', anchors: ['id="iframe-container"'] },
+          { dir: 'ToolTable', mode: 'inject', files: ['ToolTable.html'], anchors: ['.tt'] },
+        ],
+        watchPatterns: ['body\\.style\\.zoom', 'createViewportFit'],
+      },
+      save: { types: ['GameCore.HotUpdate.GameSaveData', 'GameCore.HotUpdate.GameSaveManager'] },
+    },
+    {
+      verDir,
+      diffIl2cpp: {
+        added: [],
+        removed: [],
+        changed: {
+          'GameCore.HotUpdate.GameSaveData': {
+            addedLines: [
+              '[CompilerGenerated]',
+              'private int <VanillaState>k__BackingField;',
+              'public int VanillaState { get; set; }',
+              'public int get_VanillaState() { }',
+              'public int ExtraA { get; set; }',
+            ],
+            removedLines: [],
+            newStateMachines: [],
+          },
+          'GameCore.HotUpdate.GameSaveManager': {
+            addedLines: ['public void NewFn() { }'],
+            removedLines: ['private const int OldConst = 4;'],
+            newStateMachines: [],
+          },
+        },
+      },
+      diffWebui: {
+        baselineMissing: false,
+        root: {
+          changed: true,
+          nonWhitespaceChanged: true,
+          files: ['webui-seal.js'],
+          addedFiles: ['webui-seal.js'],
+          modifiedFiles: [],
+          removedFiles: [],
+          diffLines: ['window.drawSeal = function() {};'],
+          zoomHits: [],
+          addedDomQueries: [],
+          changedGlobals: [],
+        },
+        pages: {
+          added: [],
+          removed: [],
+          changed: {
+            ShopUI: {
+              files: ['UI/ShopUI/ShopUI.html'],
+              addedFiles: [],
+              modifiedFiles: ['UI/ShopUI/ShopUI.html'],
+              removedFiles: [],
+              nonWhitespaceChanged: true,
+              diffLines: ['const x = 1;'],
+              zoomHits: [],
+              addedDomQueries: [],
+              changedGlobals: [],
+            },
+            ToolTable: {
+              files: ['UI/ToolTable/ToolTable_FurniturePlan.js'],
+              addedFiles: [],
+              modifiedFiles: ['UI/ToolTable/ToolTable_FurniturePlan.js'],
+              removedFiles: [],
+              nonWhitespaceChanged: true,
+              diffLines: ['const plan = 2;'],
+              zoomHits: [],
+              addedDomQueries: [],
+              changedGlobals: [],
+            },
+          },
+        },
+      },
+    }
+  );
+  assert.equal(evNoFalseHit.findings.some((f) => f.code === 'WEBUI_WATCH_PATTERN_HIT'), false, 'unchanged body.style.zoom on disk must NOT trigger when diffLines has no match');
+  assert.equal(evNoFalseHit.findings.some((f) => f.code === 'REVIEW_UI'), false, 'Root added-only and non-matching page.files must NOT emit REVIEW_UI');
+  const saveAddOnly = evNoFalseHit.findings.find((f) => f.code === 'SAVE_TYPE_ADDED_ONLY');
+  assert.ok(saveAddOnly && saveAddOnly.level === 'REVIEW', 'additive-only save type must emit REVIEW SAVE_TYPE_ADDED_ONLY');
+  assert.match(saveAddOnly.detail, /VanillaState/);
+  assert.match(saveAddOnly.detail, /ExtraA/);
+  assert.doesNotMatch(saveAddOnly.detail, /CompilerGenerated/);
+  assert.ok(evNoFalseHit.findings.some((f) => f.code === 'SAVE_TYPE_CHANGED' && f.level === 'L3'), 'save type with removedLines must stay L3 SAVE_TYPE_CHANGED');
+
+  // Verify watchPatterns STILL catches real diffLines match AND brand-new page on disk, and page.files match triggers REVIEW_UI
+  const evRealHit = evaluateBepInExContract(
+    { name: 'TestUiMod', modKind: 'bepinex' },
+    {
+      contractSpec: 1,
+      webui: {
+        pages: [{ dir: 'ToolTable', mode: 'inject', files: ['ToolTable.html'] }],
+        watchPatterns: ['body\\.style\\.zoom', 'createViewportFit'],
+      },
+    },
+    {
+      verDir,
+      diffWebui: {
+        baselineMissing: false,
+        root: { changed: false, nonWhitespaceChanged: false, files: [], addedFiles: [], modifiedFiles: [], removedFiles: [], diffLines: [], zoomHits: [], addedDomQueries: [], changedGlobals: [] },
+        pages: {
+          added: ['BrandNew'],
+          removed: [],
+          changed: {
+            ToolTable: {
+              files: ['UI/ToolTable/ToolTable.html'],
+              addedFiles: [],
+              modifiedFiles: ['UI/ToolTable/ToolTable.html'],
+              removedFiles: [],
+              nonWhitespaceChanged: true,
+              diffLines: ['document.body.style.zoom = 0.9;'],
+              zoomHits: [],
+              addedDomQueries: [],
+              changedGlobals: [],
+            },
+          },
+          addedDetails: { BrandNew: { files: ['UI/BrandNew/BrandNew.html'], nonWhitespaceChanged: true, zoomHits: [], addedDomQueries: [], changedGlobals: [] } },
+        },
+      },
+    }
+  );
+  assert.ok(evRealHit.findings.some((f) => f.code === 'REVIEW_UI'), 'matching page.files must emit REVIEW_UI');
+  assert.ok(evRealHit.findings.some((f) => f.code === 'WEBUI_WATCH_PATTERN_HIT' && f.detail.includes('UI/ToolTable')), 'real diffLines match must hit');
+  assert.ok(evRealHit.findings.some((f) => f.code === 'WEBUI_WATCH_PATTERN_HIT' && f.detail.includes('UI/BrandNew(added)')), 'brand-new page must still scan full disk text');
+
+  // P0-3: workshop_eval runs generators when diffWorkshop.baselineMissing === true (and skips when baseline exists with 0 changes unless forced)
+  let genRuns = 0;
+  const wsEntry = { name: 'gen_ws', modKind: 'workshop', modDir: path.join(tmp, 'none') };
+  const wsCtr = { contractSpec: 1, modKind: 'workshop', workshop: { format: 23, generators: ['tools/g.py'] } };
+  evaluateWorkshopContract(wsEntry, wsCtr, {
+    diffWorkshop: { baselineMissing: true, officialDataChanges: {} },
+    runGenerators: () => { genRuns++; return { changed: false }; },
+  });
+  assert.equal(genRuns, 1, 'generators MUST run when diffWorkshop.baselineMissing === true');
+
+  evaluateWorkshopContract(wsEntry, wsCtr, {
+    diffWorkshop: { baselineMissing: false, officialDataChanges: { addedItems: [], removedItems: [] } },
+    runGenerators: () => { genRuns++; return { changed: false }; },
+  });
+  assert.equal(genRuns, 1, 'generators should not run when baseline exists and officialDataChanges is empty');
+
+  evaluateWorkshopContract(wsEntry, wsCtr, {
+    diffWorkshop: { baselineMissing: false, officialDataChanges: { addedItems: [], removedItems: [] } },
+    forceRunGenerators: true,
+    runGenerators: () => { genRuns++; return { changed: false }; },
+  });
+  assert.equal(genRuns, 2, 'generators MUST run when forceRunGenerators === true');
+
+  // P2-10: VERIFY.md and 发版物料/ are exempt from dirty detection; P2-9: GREEN dirty units get DIRTY tag
+  const exemptWs = path.join(tmp, 'ws-exempt');
+  const exemptMod = createBepInExMod(exemptWs, 'ExemptMod', {
+    binDll: true,
+    contract: { contractSpec: 1, verifiedGamekb: '' },
+  });
+  initGitRepo(exemptMod.repoDir);
+  writeText(path.join(exemptMod.projDir, 'VERIFY.md'), '# verify\n');
+  writeText(path.join(exemptMod.repoDir, '发版物料', '01.png'), 'png');
+  assert.equal(isRepoDirty({ modKind: 'bepinex', repoDir: exemptMod.repoDir, name: 'ExemptMod' }).isDirty, false, 'VERIFY.md and 发版物料/ must be exempt');
+
+  const ws = path.join(tmp, 'ws');
+  const gameDir = createBaseGameDir(tmp);
+  const wsRepo = path.join(ws, 'survivallog-workshop-mods');
+  writeJsonFile(path.join(wsRepo, 'mods', 'dirty_ws', 'mod.json'), { id: 'dws', format: 23 });
+  writeJsonFile(path.join(wsRepo, 'contracts', 'dirty_ws.game-contract.json'), { contractSpec: 1, modKind: 'workshop', verifiedGamekb: '', workshop: { format: 23 } });
+  initGitRepo(wsRepo);
+  writeText(path.join(wsRepo, 'mods', 'dirty_ws', 'data', 'wip.json'), '{}');
+
+  writeJsonFile(path.join(ws, 'suite', 'tools', 'gamekb', 'modshared-contract.json'), { contractSpec: 1, verifiedGamekb: '' });
+  fs.mkdirSync(path.join(ws, 'suite', 'ModShared'), { recursive: true });
+
+  // Write 4 diff JSONs for diffSummary & CLI stdout check
+  writeJsonFile(path.join(verDir, 'diffs', 'diff_il2cpp.json'), { added: ['A'], removed: [], changed: { B: { addedLines: ['x'], removedLines: [] } } });
+  writeJsonFile(path.join(verDir, 'diffs', 'diff_webui.json'), { baselineMissing: false, root: { changed: false, zoomHits: [] }, pages: { added: ['P1'], removed: [], changed: {} } });
+  writeJsonFile(path.join(verDir, 'diffs', 'diff_tables.json'), { baselineMissing: true, addedTables: [], removedTables: [], changedTables: {} });
+  writeJsonFile(path.join(verDir, 'diffs', 'diff_workshop_api.json'), { baselineMissing: true, formatMax: 23, apiMax: 18, changelogAdded: [] });
+
+  // P0-2 + P2-8 + P2-9: Full CLI scan writes compat_report.{json,md} with diffSummary & prints stdout; --mod does NOT overwrite!
+  const fullCli = spawnSync(process.execPath, [compatScanPath, verDir, '--game-dir', gameDir, '--workspace', ws, '--run-generators'], { encoding: 'utf8' });
+  assert.equal(fullCli.status, 0, `full CLI expected exit 0, got ${fullCli.status}\nstderr: ${fullCli.stderr}`);
+  assert.match(fullCli.stdout, /\[compat_scan\]/);
+  assert.match(fullCli.stdout, /il2cpp \(\+1\/-0\/~1\)/);
+  assert.match(fullCli.stdout, /compat_report\.md/);
+
+  const fullJsonRaw = fs.readFileSync(path.join(verDir, 'compat_report.json'), 'utf8');
+  const fullMdRaw = fs.readFileSync(path.join(verDir, 'compat_report.md'), 'utf8');
+  const fullJson = JSON.parse(fullJsonRaw);
+  assert.equal(fullJson.diffSummary.il2cpp.added, 1);
+  assert.equal(fullJson.diffSummary.webui.pagesAdded, 1);
+  assert.equal(fullJson.diffSummary.tables.baselineMissing, true);
+  assert.equal(fullJson.diffSummary.workshopApi.formatMax, 23);
+  assert.match(fullMdRaw, /- 四层 diff：/);
+  const dirtyWsUnit = fullJson.units.find((u) => u.name === 'dirty_ws');
+  assert.equal(dirtyWsUnit.level, 'GREEN');
+  assert.ok(dirtyWsUnit.tags.includes('DIRTY'), 'GREEN dirty unit must carry DIRTY tag');
+
+  const modCli = spawnSync(process.execPath, [compatScanPath, verDir, '--game-dir', gameDir, '--workspace', ws, '--mod', 'dirty_ws'], { encoding: 'utf8' });
+  assert.equal(modCli.status, 0, `--mod CLI expected exit 0, stderr: ${modCli.stderr}`);
+  assert.match(modCli.stdout, /\[compat_scan --mod dirty_ws\]/);
+  assert.match(modCli.stdout, /level=GREEN/);
+  assert.match(modCli.stdout, /tags=\[DIRTY\]/);
+  assert.equal(fs.readFileSync(path.join(verDir, 'compat_report.json'), 'utf8'), fullJsonRaw, '--mod MUST NOT overwrite compat_report.json');
+  assert.equal(fs.readFileSync(path.join(verDir, 'compat_report.md'), 'utf8'), fullMdRaw, '--mod MUST NOT overwrite compat_report.md');
 });

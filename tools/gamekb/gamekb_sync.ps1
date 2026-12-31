@@ -228,7 +228,7 @@ function Invoke-WorkshopValidate {
         exitCode       = $overallExit
         reason         = $reason
         mods           = $finalMods
-        general        = if ($run1Meta -and $run1Meta.general) { [object[]]@($run1Meta.general) } else { @() }
+        general        = ConvertTo-SafeJsonArray -Value $(if ($run1Meta -and ($run1Meta.PSObject.Properties.Name -contains 'general')) { $run1Meta.general } else { $null })
     }
     Write-Utf8NoBom -Path $OutReportPath -Content (($outObj | ConvertTo-Json -Depth 10) + "`n")
     Write-Host ('workshop validate written: ' + $OutReportPath + ' (status=' + $overallStatus + ', mods=' + $finalMods.Count + ')')
@@ -427,6 +427,7 @@ if ($AutoProbe) {
             if (Test-Path -LiteralPath $tablesDst) { Remove-Item -LiteralPath $tablesDst -Recurse -Force }
             try { Move-Item -LiteralPath $staleTableDir -Destination $tablesDst -Force }
             catch { Copy-Item -LiteralPath $staleTableDir -Destination $tablesDst -Recurse -Force; Remove-Item -LiteralPath $staleTableDir -Recurse -Force }
+            Remove-EmptyDirSafe -Path (Join-Path $game 'BepInEx\gamekb_tables')
             $asmHash = [System.IO.File]::ReadAllText($hashPath, [System.Text.Encoding]::UTF8).Trim()
             $stampObj = [ordered]@{
                 assemblyHash          = $asmHash
@@ -449,6 +450,7 @@ if ($AutoProbe) {
     if (Test-Path -LiteralPath $tablesDst) { Remove-Item -LiteralPath $tablesDst -Recurse -Force }
     try { Move-Item -LiteralPath $tablesSrc -Destination $tablesDst -Force }
     catch { Copy-Item -LiteralPath $tablesSrc -Destination $tablesDst -Recurse -Force; Remove-Item -LiteralPath $tablesSrc -Recurse -Force }
+    Remove-EmptyDirSafe -Path (Join-Path $game 'BepInEx\gamekb_tables')
     $existingStamp = Read-Utf8Json -Path (Join-Path $game 'BepInEx\interop\.gamekb-stamp.json')
     $stampMatches = ($null -ne $existingStamp) -and $gaSha -and $gmSha -and ([string]$existingStamp.gameAssemblySha256 -ieq $gaSha) -and ([string]$existingStamp.globalMetadataSha256 -ieq $gmSha)
     if ($stampMatches) {

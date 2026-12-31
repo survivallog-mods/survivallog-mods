@@ -12,6 +12,7 @@ const ZOOM_KEYWORDS = ['body.style.zoom', 'createViewportFit', 'needFit', 'cartL
 const DOM_QUERY_RE = /\b(querySelectorAll|querySelector|getElementById)\s*\(\s*(['"`])([^'"`]+)\2\s*\)/g;
 const SCRIPT_BLOCK_RE = /<script\b[^>]*>([\s\S]*?)<\/script>/gi;
 const REGEX_PREV_RE = /[=(:,;!&|?{}\[+\-*~^%\n]/;
+const DIFF_LINES_CAP = 2000;
 
 function buildExcludeSet(excludeIcons) {
   const set = new Set();
@@ -72,6 +73,29 @@ function diffAddedLines(oldText, newText) {
     }
   }
   return added;
+}
+
+function collectDiffLines(oldText, newText, targetSet) {
+  if (!targetSet || targetSet.size >= DIFF_LINES_CAP) return;
+  const countLines = (txt) => {
+    const map = new Map();
+    if (!txt) return map;
+    for (const raw of txt.split(/\r?\n/)) {
+      const k = raw.trim();
+      if (k) map.set(k, (map.get(k) || 0) + 1);
+    }
+    return map;
+  };
+  const oldCounts = countLines(oldText);
+  const newCounts = countLines(newText);
+  for (const [line, cnt] of newCounts) {
+    if (targetSet.size >= DIFF_LINES_CAP) return;
+    if (cnt !== (oldCounts.get(line) || 0)) targetSet.add(line);
+  }
+  for (const [line, cnt] of oldCounts) {
+    if (targetSet.size >= DIFF_LINES_CAP) return;
+    if (cnt !== (newCounts.get(line) || 0)) targetSet.add(line);
+  }
 }
 
 function collectDomQueries(text) {
@@ -211,12 +235,15 @@ function extractFileGlobals(rel, text) {
   return merged;
 }
 
-function analyzeFileChange(rel, oldAbs, newAbs, acc) {
+function analyzeFileChange(rel, oldAbs, newAbs, acc, diffLineSet) {
   const oldBuf = oldAbs ? fs.readFileSync(oldAbs) : null;
   const newBuf = newAbs ? fs.readFileSync(newAbs) : null;
   if (oldBuf && newBuf && Buffer.compare(oldBuf, newBuf) === 0) return false;
 
   acc.files.push(rel);
+  if (!oldBuf && newBuf) acc.addedFiles.push(rel);
+  else if (oldBuf && !newBuf) acc.removedFiles.push(rel);
+  else acc.modifiedFiles.push(rel);
 
   if (!TEXT_EXT_RE.test(rel)) {
     acc.nonWhitespaceChanged = true;
@@ -228,6 +255,7 @@ function analyzeFileChange(rel, oldAbs, newAbs, acc) {
   if (oldText.replace(/\s+/g, '') !== newText.replace(/\s+/g, '')) {
     acc.nonWhitespaceChanged = true;
   }
+  if (diffLineSet) collectDiffLines(oldText, newText, diffLineSet);
 
   if (newBuf) {
     const addedLines = diffAddedLines(oldText, newText);
@@ -284,11 +312,13 @@ function analyzeFileChange(rel, oldAbs, newAbs, acc) {
   return true;
 }
 
-function analyzeFileMapPair(oldMap, newMap) {
-  const acc = { files: [], nonWhitespaceChanged: false, zoomHits: [], addedDomQueries: [], changedGlobals: [] };
+function analyzeFileMapPair(oldMap, newMap, includeDiffLines = true) {
+  const acc = { files: [], addedFiles: [], modifiedFiles: [], removedFiles: [], nonWhitespaceChanged: false, zoomHits: [], addedDomQueries: [], changedGlobals: [] };
+  const diffLineSet = includeDiffLines ? new Set() : null;
   for (const rel of [...new Set([...oldMap.keys(), ...newMap.keys()])].sort(asciiSort)) {
-    analyzeFileChange(rel, oldMap.get(rel) || null, newMap.get(rel) || null, acc);
+    analyzeFileChange(rel, oldMap.get(rel) || null, newMap.get(rel) || null, acc, diffLineSet);
   }
+  if (includeDiffLines) acc.diffLines = [...diffLineSet];
   return acc;
 }
 
@@ -296,7 +326,7 @@ function diffWebui(oldDir, newDir, opts = {}) {
   if (!dirExists(oldDir)) {
     return {
       baselineMissing: true,
-      root: { changed: false, nonWhitespaceChanged: false, files: [], zoomHits: [], addedDomQueries: [], changedGlobals: [] },
+      root: { changed: false, nonWhitespaceChanged: false, files: [], addedFiles: [], modifiedFiles: [], removedFiles: [], diffLines: [], zoomHits: [], addedDomQueries: [], changedGlobals: [] },
       pages: { added: [], removed: [], changed: {} },
       assets: { added: [], removed: [] },
     };
@@ -306,7 +336,7 @@ function diffWebui(oldDir, newDir, opts = {}) {
   const oldGrp = groupWebuiFiles(oldDir, excludeSet);
   const newGrp = groupWebuiFiles(newDir, excludeSet);
 
-  const rootAcc = analyzeFileMapPair(oldGrp.root, newGrp.root);
+  const rootAcc = analyzeFileMapPair(oldGrp.root, newGrp.root, true);
   const root = { changed: rootAcc.files.length > 0, ...rootAcc };
 
   const pagesAdded = [];
@@ -317,9 +347,9 @@ function diffWebui(oldDir, newDir, opts = {}) {
   for (const pageDir of [...newGrp.pages.keys()].sort(asciiSort)) {
     if (!oldGrp.pages.has(pageDir)) {
       pagesAdded.push(pageDir);
-      addedDetails[pageDir] = analyzeFileMapPair(new Map(), newGrp.pages.get(pageDir));
+      addedDetails[pageDir] = analyzeFileMapPair(new Map(), newGrp.pages.get(pageDir), false);
     } else {
-      const acc = analyzeFileMapPair(oldGrp.pages.get(pageDir), newGrp.pages.get(pageDir));
+      const acc = analyzeFileMapPair(oldGrp.pages.get(pageDir), newGrp.pages.get(pageDir), true);
       if (acc.files.length > 0) pagesChanged[pageDir] = acc;
     }
   }

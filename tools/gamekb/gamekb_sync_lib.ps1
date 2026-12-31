@@ -286,3 +286,13 @@ function Merge-WorkshopValidateResult {
     }
     return [pscustomobject]@{ Ok = $true; Status = 'OK'; ExitCode = $ExitCode; ReadDiskReport = $true; Meta = $parsed }
 }
+
+function Remove-EmptyDirSafe {
+    param([string]$Path)
+    if ($Path -and (Test-Path -LiteralPath $Path -PathType Container) -and @(Get-ChildItem -LiteralPath $Path -Force).Count -eq 0) { Remove-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue }
+}
+function ConvertTo-SafeJsonArray {
+    param($Value)
+    if ($null -eq $Value -or ($Value -is [pscustomobject] -and @($Value.PSObject.Properties).Count -eq 0)) { return ,(@()) }
+    return ,(@($Value))
+}

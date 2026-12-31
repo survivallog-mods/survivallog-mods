@@ -359,6 +359,54 @@ test('engineering cap: physical line counts (split(/\\r?\\n/).length) stay withi
   }
 });
 
+test('webuidiff: root/pages track addedFiles/modifiedFiles/removedFiles and diffLines excludes unchanged lines', (t) => {
+  const { diffWebui } = require(webuidiffPath);
+  const oldDir = mkTmp(t, 'webui-difflines-old-');
+  const newDir = mkTmp(t, 'webui-difflines-new-');
+
+  // Root: existing Root.html untouched, only standalone webui-seal.js added
+  writeTmp(oldDir, 'Root.html', '<html><body>root</body></html>\n');
+  writeTmp(newDir, 'Root.html', '<html><body>root</body></html>\n');
+  writeTmp(newDir, 'webui-seal.js', 'window.drawSeal = function() {};\n');
+
+  // Changed page: untouched body.style.zoom line must NOT appear in diffLines, only edited lines
+  writeTmp(oldDir, 'UI/ShopUI/ShopUI.html', [
+    '<script>',
+    'document.body.style.zoom = 0.85;',
+    'const oldLabel = "v1";',
+    '</script>',
+  ].join('\n'));
+  writeTmp(newDir, 'UI/ShopUI/ShopUI.html', [
+    '<script>',
+    'document.body.style.zoom = 0.85;',
+    'const newLabel = "v2";',
+    '</script>',
+  ].join('\n'));
+  writeTmp(oldDir, 'UI/ShopUI/obsolete.js', 'const gone = 1;\n');
+  writeTmp(newDir, 'UI/ShopUI/extra.js', 'const addedExtra = 2;\n');
+
+  // Brand-new page: addedDetails should not bloat with diffLines
+  writeTmp(newDir, 'UI/FreshPage/FreshPage.html', '<div>fresh</div>\n');
+
+  const diff = diffWebui(oldDir, newDir);
+  assert.deepEqual(diff.root.addedFiles, ['webui-seal.js']);
+  assert.deepEqual(diff.root.modifiedFiles, []);
+  assert.deepEqual(diff.root.removedFiles, []);
+  assert.deepEqual(diff.root.files, ['webui-seal.js']);
+  assert.ok(diff.root.diffLines.includes('window.drawSeal = function() {};'));
+
+  const shop = diff.pages.changed.ShopUI;
+  assert.deepEqual(shop.addedFiles, ['UI/ShopUI/extra.js']);
+  assert.deepEqual(shop.modifiedFiles, ['UI/ShopUI/ShopUI.html']);
+  assert.deepEqual(shop.removedFiles, ['UI/ShopUI/obsolete.js']);
+  assert.ok(shop.diffLines.includes('const newLabel = "v2";'));
+  assert.ok(shop.diffLines.includes('const oldLabel = "v1";'));
+  assert.ok(shop.diffLines.includes('const addedExtra = 2;'));
+  assert.ok(shop.diffLines.includes('const gone = 1;'));
+  assert.equal(shop.diffLines.some((l) => l.includes('body.style.zoom')), false, 'unchanged line must NOT be in diffLines');
+  assert.equal(diff.pages.addedDetails.FreshPage.diffLines, undefined, 'brand-new page addedDetails should not embed diffLines');
+});
+
 test('webuidiff: real gamekb webui self-diff produces zero changes', () => {
   if (!fs.existsSync(realWebuiDir)) return;
   const { diffWebui } = require(webuidiffPath);

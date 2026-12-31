@@ -36,7 +36,6 @@ function findDumpType(dumpTypes, name) {
   }
   return fb;
 }
-
 function findDiffChanged(diffIl2cpp, typeName) {
   const changed = diffIl2cpp?.changed;
   if (!changed || !typeName) return null;
@@ -44,10 +43,8 @@ function findDiffChanged(diffIl2cpp, typeName) {
   for (const [k, v] of Object.entries(changed)) if (typesMatch(k, typeName)) return { key: k, entry: v };
   return null;
 }
-
 function isStatusOrEnumReturn(cand, contract, diffIl2cpp, dumpTypes) {
-  const raw = cand?.ret ? String(cand.ret) : '';
-  const norm = normalizeType(raw);
+  const raw = cand?.ret ? String(cand.ret) : '', norm = normalizeType(raw);
   if (!norm) return false;
   if (STATUS_PRIMS.has(norm) || cand.isEnum === true) return true;
   if (NON_ENUM.has(norm) || norm.endsWith('[]') || norm.includes('<')) return false;
@@ -57,7 +54,6 @@ function isStatusOrEnumReturn(cand, contract, diffIl2cpp, dumpTypes) {
   if (ec && (ec.added?.length || ec.removed?.length || ec.valueChanged?.length)) return true;
   return ENUM_NAME_RE.test(norm.slice(norm.lastIndexOf('.') + 1));
 }
-
 function hasHarmonyStateMachine(diffIl2cpp, declaringType, member, contract) {
   if ((findDiffChanged(diffIl2cpp, declaringType)?.entry?.newStateMachines || []).some((sm) => sm.startsWith(`<${member}>d__`))) return true;
   for (const h of contract?.hooks || []) {
@@ -66,11 +62,8 @@ function hasHarmonyStateMachine(diffIl2cpp, declaringType, member, contract) {
   }
   return false;
 }
-
 function classifyAbiChange(abiIssue, diffIl2cpp, contract, dumpTypes) {
-  const reason = abiIssue?.reason || 'unknown';
-  const member = String(abiIssue?.member || '');
-  const decl = String(abiIssue?.declaringType || '');
+  const reason = abiIssue?.reason || 'unknown', member = String(abiIssue?.member || ''), decl = String(abiIssue?.declaringType || '');
   const cands = Array.isArray(abiIssue?.actualCandidates) ? abiIssue.actualCandidates : [];
   const hasBadOpt = (list) => list.some((c) => c && (c.defaultValuesChanged === true || c.insertedNonTrailing === true));
 
@@ -100,8 +93,7 @@ function parseDumpConsts(typeEntry) {
     const mc = l.match(/^(?:public|private|internal|protected)?\s*const\s+(.+?)\s+([A-Za-z_]\w*)\s*=\s*(.+);$/);
     if (mc) {
       const val = mc[3].trim().replace(/[uUlL]+$/, '');
-      const num = /^-?0x[0-9a-fA-F]+$/.test(val) ? parseInt(val, 16) : /^-?\d+$/.test(val) ? Number(val) : val.replace(/^"|"$/g, '');
-      members.push({ name: mc[2], value: num });
+      members.push({ name: mc[2], value: /^-?0x[0-9a-fA-F]+$/.test(val) ? parseInt(val, 16) : /^-?\d+$/.test(val) ? Number(val) : val.replace(/^"|"$/g, '') });
       continue;
     }
     const mb = l.match(/^([A-Za-z_]\w*)\s*=\s*(-?(?:0x[0-9a-fA-F]+|\d+))\s*,?$/);
@@ -114,16 +106,12 @@ function matchHookInDump(dumpTypes, h) {
   const t = findDumpType(dumpTypes, h.type);
   if (!t) return { ok: false, reason: 'missing-type' };
   if (h.kind === 'reflect-type' || !h.member) return { ok: true };
-  if (h.kind === 'reflect-field') {
-    return t.body.some((l) => new RegExp(`(?:^|[\\s.])${escRe(h.member)}\\s*[;{=]`).test(l)) ? { ok: true } : { ok: false, reason: 'missing-member' };
-  }
+  if (h.kind === 'reflect-field') return t.body.some((l) => new RegExp(`(?:^|[\\s.])${escRe(h.member)}\\s*[;{=]`).test(l)) ? { ok: true } : { ok: false, reason: 'missing-member' };
   const shortCls = t.key.replace(/@[^@]+$/, '').split('.').pop().replace(/`\d+$/, '');
-  const mName = h.member === '.ctor' ? `(?:\\.ctor|${escRe(shortCls)})` : escRe(h.member);
-  const mRe = new RegExp(`(?:^|[\\s.])(?:([^\\s(]+)\\s+)?${mName}\\s*(?:<[^>]+>)?\\s*\\(([^)]*)\\)`);
+  const mRe = new RegExp(`(?:^|[\\s.])(?:([^\\s(]+)\\s+)?${h.member === '.ctor' ? `(?:\\.ctor|${escRe(shortCls)})` : escRe(h.member)}\\s*(?:<[^>]+>)?\\s*\\(([^)]*)\\)`);
   const lines = t.body.filter((l) => mRe.test(l));
   if (!lines.length) return { ok: false, reason: 'missing-member' };
-  const expSig = h.sig ? normalizeSig(h.sig) : null;
-  const expRet = h.ret ? normalizeType(h.ret) : null;
+  const expSig = h.sig ? normalizeSig(h.sig) : null, expRet = h.ret ? normalizeType(h.ret) : null;
   for (const l of lines) {
     const m = l.match(mRe);
     if (expSig && normalizeSig(m[2]) !== expSig) continue;
@@ -237,6 +225,20 @@ function evaluateDim3(ctr, ctx, add) {
   });
 }
 
+function extractAddedMemberNames(lines) {
+  const names = [];
+  for (const raw of lines) {
+    const l = String(raw).trim();
+    if (!l || l.startsWith('[') || l.startsWith('//') || l.includes('k__BackingField')) continue;
+    const m = l.match(/\b([A-Za-z_]\w*)\s*(?:<[^>()]+>)?\s*(?:\(|;\s*$|=\s*|\{\s*(?:get|set)\b)/);
+    if (!m) continue;
+    const n = m[1];
+    if (/^(?:get|set)_/.test(n) && names.includes(n.slice(4))) continue;
+    if (!names.includes(n)) names.push(n);
+  }
+  return (names.length ? names : lines).slice(0, 6);
+}
+
 function evaluateDim4And5(ctr, ctx, add) {
   const { dumpTypes, diffIl2cpp, webuiDir } = ctx;
   if (ctr.assets?.unitySensitive && ctx.unityVersionChanged) add(4, 'L3', 'UNITY_VERSION_CHANGED', 'Unity engine version changed');
@@ -255,41 +257,37 @@ function evaluateDim4And5(ctr, ctx, add) {
   for (const st of ctr.save?.types || []) {
     if ((diffIl2cpp?.removed || []).some((r) => typesMatch(r, st))) add(5, 'L3', 'SAVE_TYPE_REMOVED', `${st} removed`);
     const chg = findDiffChanged(diffIl2cpp, st)?.entry;
-    if (chg && (chg.addedLines?.length || chg.removedLines?.length)) add(5, 'L3', 'SAVE_TYPE_CHANGED', `${st} members changed (+${chg.addedLines.length}/-${chg.removedLines.length})`);
+    const addL = chg?.addedLines || [], remL = chg?.removedLines || [];
+    if (remL.length) add(5, 'L3', 'SAVE_TYPE_CHANGED', `${st} members changed (+${addL.length}/-${remL.length})`);
+    else if (addL.length) add(5, 'REVIEW', 'SAVE_TYPE_ADDED_ONLY', `${st} added +${addL.length}: ${extractAddedMemberNames(addL).join(', ')}`);
   }
   if (!(ctr.nativeSigs || []).length) return;
   const pePath = ctx.pePath || (ctx.verDir ? path.join(ctx.verDir, 'binaries', 'GameAssembly.dll') : null);
   let pe = ctx._peCache;
   if (!pe && (ctx.peBuffer || (pePath && fs.existsSync(pePath)))) {
-    const buf = ctx.peBuffer || fs.readFileSync(pePath);
-    const parsed = parsePE(buf);
+    const buf = ctx.peBuffer || fs.readFileSync(pePath), parsed = parsePE(buf);
     pe = ctx._peCache = { buf, ...parsed, secBuf: parsed.il2cpp ? buf.subarray(parsed.il2cpp.rawPtr, parsed.il2cpp.rawPtr + parsed.il2cpp.rawSize) : null };
   }
   for (const ns of ctr.nativeSigs) {
     if (!pe || !pe.secBuf) { add(5, 'L3', 'NATIVE_SIG_NO_PE', `${ns.name}: GameAssembly.dll/il2cpp unavailable`); continue; }
-    const hits = scanPattern(pe.secBuf, hexToSig(ns.sigHex));
-    const exp = ns.expectHits ?? 1;
+    const hits = scanPattern(pe.secBuf, hexToSig(ns.sigHex)), exp = ns.expectHits ?? 1;
     if (!hits.length) add(5, 'L3', 'NATIVE_SIG_NOT_FOUND', `${ns.name}: 0 hits`);
     else if (hits.length !== exp) add(5, 'L3', 'NATIVE_SIG_MULTI_HIT', `${ns.name}: ${hits.length} hits != ${exp}`);
     else if (ns.expectOldSlot != null && ns.rel32ByteOff != null) {
       const { slotRva } = readRel32Target(pe.buf, pe.sections, pe.il2cpp, pe.secBuf, hits[0], ns.rel32ByteOff);
-      const off = rva2Off(pe.sections, slotRva);
-      const val = off >= 0 && off + 4 <= pe.buf.length ? pe.buf.readFloatLE(off) : NaN;
+      const off = rva2Off(pe.sections, slotRva), val = off >= 0 && off + 4 <= pe.buf.length ? pe.buf.readFloatLE(off) : NaN;
       if (!Number.isFinite(val) || Math.abs(val - ns.expectOldSlot) > 1e-4) add(5, 'L3', 'NATIVE_SIG_SLOT_MISMATCH', `${ns.name}: slot ${val} != ${ns.expectOldSlot}`);
     }
   }
 }
 
 function evaluateBepInExContract(entry, contract, ctx = {}) {
-  const findings = [];
-  const tagSet = new Set();
+  const findings = [], tagSet = new Set(), ctr = contract || {};
   const normCtx = { ...ctx, webuiDir: ctx.webuiDir || (ctx.verDir ? path.join(ctx.verDir, 'webui') : null), tablesDir: ctx.tablesDir || (ctx.verDir ? path.join(ctx.verDir, 'tables') : null), prevTablesDir: ctx.prevTablesDir || (ctx.prevVerDir ? path.join(ctx.prevVerDir, 'tables') : null) };
   const add = (dim, level, code, detail, tag) => { findings.push({ dim, level, code, detail }); if (tag) tagSet.add(tag); };
-  const ctr = contract || {};
   evaluateDim1(entry, ctr, normCtx, add);
   const { reviewUi } = evaluateWebuiContract(ctr.webui, normCtx.webuiDir, normCtx.diffWebui, add);
-  evaluateDim3(ctr, normCtx, add);
-  evaluateDim4And5(ctr, normCtx, add);
+  evaluateDim3(ctr, normCtx, add); evaluateDim4And5(ctr, normCtx, add);
   if (normCtx._peCache && !ctx._peCache) ctx._peCache = normCtx._peCache;
   return { findings, reviewUi, tags: [...tagSet] };
 }

@@ -107,6 +107,31 @@ function extractJsGlobals(files) {
   return map;
 }
 
+function matchesDeclaredFiles(pgDir, declaredFiles, pDiff) {
+  const norm = (s) => String(s || '').replace(/\\/g, '/').replace(/^(?:\.\/|\/)+/, '').toLowerCase();
+  const changed = new Set([
+    ...(pDiff.files || []),
+    ...(pDiff.addedFiles || []),
+    ...(pDiff.modifiedFiles || []),
+    ...(pDiff.removedFiles || []),
+  ].map(norm));
+  const prefix = pgDir === 'Root' ? '' : `ui/${String(pgDir).toLowerCase()}/`;
+  return declaredFiles.some((d) => {
+    const nw = norm(d);
+    return nw && (changed.has(nw) || (prefix && changed.has(prefix + nw)));
+  });
+}
+
+function shouldEmitReviewUi(pg, pDiff) {
+  if (pg.mode !== 'inject' || !pDiff?.nonWhitespaceChanged) return false;
+  if (Array.isArray(pg.files) && pg.files.length) return matchesDeclaredFiles(pg.dir, pg.files, pDiff);
+  if (pg.dir === 'Root' && Array.isArray(pDiff.modifiedFiles)
+    && pDiff.modifiedFiles.length === 0 && (pDiff.removedFiles || []).length === 0 && (pDiff.addedFiles || []).length > 0) {
+    return false;
+  }
+  return true;
+}
+
 function evaluateWebuiContract(webuiSpec, webuiDir, diffWebui, addFinding) {
   let reviewUi = false;
   if (!webuiSpec) return { reviewUi };
@@ -149,7 +174,7 @@ function evaluateWebuiContract(webuiSpec, webuiDir, diffWebui, addFinding) {
     }
 
     const pDiff = pg.dir === 'Root' ? diffWebui?.root : diffWebui?.pages?.changed?.[pg.dir];
-    if (pg.mode === 'inject' && pDiff?.nonWhitespaceChanged) {
+    if (shouldEmitReviewUi(pg, pDiff)) {
       reviewUi = true;
       const doms = (pDiff.addedDomQueries || []).map((q) => q.selector).join(', ');
       const zooms = (pDiff.zoomHits || []).map((z) => z.keyword).join(', ');
@@ -160,23 +185,27 @@ function evaluateWebuiContract(webuiSpec, webuiDir, diffWebui, addFinding) {
 
   if ((webuiSpec.watchPatterns || []).length && diffWebui && !diffWebui.baselineMissing) {
     const scopes = [];
-    if (diffWebui.root?.changed) scopes.push({ name: 'Root', info: diffWebui.root });
-    for (const [k, v] of Object.entries(diffWebui.pages?.changed || {})) scopes.push({ name: `UI/${k}`, info: v });
+    if (diffWebui.root?.changed) scopes.push({ name: 'Root', info: diffWebui.root, isAdded: false });
+    for (const [k, v] of Object.entries(diffWebui.pages?.changed || {})) scopes.push({ name: `UI/${k}`, info: v, isAdded: false });
     const seenAdded = new Set();
     for (const [k, v] of Object.entries(diffWebui.pages?.addedDetails || {})) {
       seenAdded.add(k);
-      scopes.push({ name: `UI/${k}(added)`, info: v });
+      scopes.push({ name: `UI/${k}(added)`, info: v, isAdded: true });
     }
     for (const k of diffWebui.pages?.added || []) {
       if (!seenAdded.has(k)) {
         const pgFiles = readPageFiles(webuiDir, k) || [];
-        scopes.push({ name: `UI/${k}(added)`, info: { files: pgFiles.map((f) => f.rel) } });
+        scopes.push({ name: `UI/${k}(added)`, info: { files: pgFiles.map((f) => f.rel) }, isAdded: true });
       }
     }
     for (const pat of webuiSpec.watchPatterns) {
       const re = safeRegExp(pat);
       const hits = [];
       for (const sc of scopes) {
+        if (!sc.isAdded && Array.isArray(sc.info.diffLines)) {
+          if (re.test(sc.info.diffLines.join('\n'))) hits.push(sc.name);
+          continue;
+        }
         const metaTxt = [
           ...(sc.info.zoomHits || []).map((x) => x.text || x.keyword),
           ...(sc.info.addedDomQueries || []).map((x) => x.selector),
