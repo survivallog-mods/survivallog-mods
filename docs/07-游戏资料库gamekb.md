@@ -1,19 +1,21 @@
 # 07 - 游戏资料库（gamekb）：设计与机制
 
-> 2026-10-23 设计定稿（作者拍板"按推荐方案"）。本文档是 gamekb 的权威说明（"项目记忆文档"），
+> 2026-10-23 首版设计定稿；**2026-12-30 完成 v2 架构演进并实机验收**（详见 [ADR 001](adr/001-hybrid-abi-scan-and-per-mod-contract.md)、[ADR 002](adr/002-gamekb-sync-three-layer-diff-and-dual-pass-abi.md)、[ADR 003](adr/003-tiered-autofix-boundary-and-safety-gates.md)）。本文档是 gamekb 的权威说明（"项目记忆文档"），
 > 与 [05-版本管理与发版.md](05-版本管理与发版.md) 同级：05 管"怎么发版"，本文管"游戏更新了怎么同步资料、怎么核对 mod 兼容"。
-> 状态：**已实施（2026-10-23）**。工具在 `tools/gamekb/`，数据在 `..\gamekb\`（suite 仓外一层、
+> 状态：**v2 已实施（2026-12-30）**。工具在 `tools/gamekb/`，数据在 `..\gamekb\`（suite 仓外一层、
 > 不在任何 git 仓内——2026-10-28 迁移 T5 定址；suite `.gitignore` 的 `/gamekb/` 锚位系预留未用）。
 
-## 0. 已定决策（2026-10-23 作者拍板）
+## 0. 已定决策（2026-10-23 初版 → 2026-12-30 v2 定案）
 
-| 决策点 | 定案 |
+| 决策点 | 定案（v2 现行） |
 |---|---|
-| ConfigDumpProbe（表数据探针） | **做**——"全部游戏设定数值"的唯一来源（配置 bundle 全加密，无第二条路） |
-| 存放位置 | **suite 仓外一层 `..\gamekb\`**（2026-10-28 迁移 T5 定址，天然不入库）；公开内容只有 tools 工具源码 + 本文档 |
-| 保留代数 | **只留最新一版**（2026-11-05 作者拍板，替代 10-23 的"全留"；sync 收尾自动清理旧版，`-KeepVersions N` 可调；diff 报告随新版留存，跨版增量知识不丢） |
-| DummyDll / il2cpp.h | **不逐版留存**；改为**保留源二进制**（GameAssembly.dll + global-metadata.dat），需要时随时重出 |
-| 储物柜直达（CabinetEverywhere）筛选 NOFRAME 问题 | **不属 gamekb 范围**，作者自理（2026-10-23 更新影响排查中发现的唯一问题） |
+| 采集范围 | **六层全采**：`binaries/`、`il2cpp/`、`tables/`、`webui/`、新增 `workshop_api/`（镜像 `<游戏>\Mods\_Guide\`）与 `meta.json` |
+| ConfigDumpProbe（表数据探针） | **v2 升级**：从泛型实参动态取 `TKey`（完整采集 `Config_GlobalSetting` 等字符串键表）、按 `rowType` 去重跳过复合键二级字典、过滤 `Il2CppObjectBase` 属性与 `*_k__BackingField`；由 `-AutoProbe` 在 `plugins._sync_hold\` + `-nomods` 纯净沙箱临时注入，不常驻 `plugins\` |
+| 存放位置 | **suite 仓外一层 `..\gamekb\`**（2026-10-28 迁移 T5 定址，天然不入库）；公开内容仅限工具源码、各仓契约与本文档 |
+| 保留代数 | **保留最近 2 代完整快照**（2026-12-30 ADR 002 拍板，替代 11-05 的"只留 1 代"；`-KeepVersions 2` 默认；同日热修暂存 `.hotfix-prev` 后收尾清理；四层 diff 随新版留存在 `<ver>/diffs/`） |
+| DummyDll / il2cpp.h | **不逐版留存**；保留源二进制（`GameAssembly.dll` + `global-metadata.dat`），按需随时重出 |
+| 依赖契约与兼容检测 | **退役集中式 `moddeps.json` + `modcompat_check.js`**；全面切换至 **Cecil `AbiCheck`（Pass 1）+ `dotnet build`（Pass 2）+ 官方工坊 `-validate-mods-strict` + 每 Mod 极简 `game-contract.json`（`contractSpec: 1`）+ `compat_scan.js` + `survivallog-game-sync` Skill**（ADR 001/003） |
+| 储物柜直达（CabinetEverywhere）筛选 NOFRAME 问题 | **不属 gamekb 范围**，作者自理（2026-10-23 历史排查记录） |
 
 ## 1. 背景与目标
 
@@ -34,162 +36,140 @@ gamekb 的目标：把这套流程**工具化、版本化、一条命令化**—
 **非目标**：素材层全量解包（data.unity3d 不入 KB，需要时用现成 `tools/unityfs_extract.js` 按需解）；
 MainPackage 加密 bundle 破解（无计划）；任何形式的公开分发（见 §5 红线）。
 
-## 2. 采集范围（五层，渠道全部实证过）
+## 2. 采集范围（六层，渠道全部实证过）
 
 | 层 | 内容 | 渠道 | 单版体积 |
 |---|---|---|---|
-| 代码层 | dump.cs / script.json / stringliteral.json（类·方法·字段·地址·字符串字面量） | Il2CppDumper v6.7.46（3 参 CLI，Git Bash 直跑可行） | ~245MB |
-| 数据层 | **全部 `Config_*` 配置表**（食物/材料/书本/工具/家具/动作/机器人/载具…全部设定数值） | ConfigDumpProbe 运行时探针（表在内存已解密；bundle 磁盘全加密静态无解） | ~几 MB |
-| 界面层 | WebUI 全部 html/js/图（明文） | 拷贝 `SurvivalLog_Data\StreamingAssets\WebUI` | ~20MB |
-| 元数据 | buildid、RuntimeAssets 版本、Unity 版本、关键文件 SHA256 | appmanifest_4164790.acf + RuntimeAssets_MainPackage.version + Player.log | 微量 |
-| 源二进制 | GameAssembly.dll + global-metadata.dat（**一切的本源**，可对任意旧版重跑 dumper/sigscan/反汇编） | 拷贝 | ~131MB |
+| 代码层 (`il2cpp/`) | `dump.cs` / `script.json` / `stringliteral.json`（类·方法·字段·地址·字符串字面量） | Il2CppDumper v6.7.46（3 参 CLI，自动补 `RequireAnyKey=false`） | ~250MB |
+| 数据层 (`tables/`) | **全部 145 张 `Config_*` 纯净配置表**（含 `Config_GlobalSetting` 等字符串键表，0 降级、无插件污染） | ConfigDumpProbe v2（纯净沙箱 `-AutoProbe` 运行时直读内存解密表） | ~10–20MB |
+| 界面层 (`webui/`) | WebUI 全部 html/js/css/图（明文） | `robocopy /MIR` 镜像 `SurvivalLog_Data\StreamingAssets\WebUI` | ~500MB |
+| 官方工坊接口层 (`workshop_api/`) | Schema（`mod.schema.json`/`content.schema.json`）、`ChangeLog_zh.md`、Lua API 存根（`slgame_mod_api.lua`）、官方数据（`OfficialRecipes.json`/`OfficialCooking.json` 等） | `robocopy /MIR` 镜像 `<游戏>\Mods\_Guide\` | ~几 MB |
+| 元数据 (`meta.json`) | `buildid`、`runtime_assets_version`、`unity_version`（实读 `UnityPlayer.dll`）、`workshop_format_max`、`workshop_api_max`、`interop_assembly_hash`、`partial`、三件 SHA256 | `appmanifest_4164790.acf` + `RuntimeAssets_MainPackage.version` + `UnityPlayer.dll` + `mod.schema.json` + `interop\assembly-hash.txt` | 微量 |
+| 源二进制 (`binaries/`) | `GameAssembly.dll` + `global-metadata.dat`（**一切的本源**，可随时重跑 dumper/sigscan/反汇编） | 拷贝 | ~140MB |
 
 ## 3. 目录结构与命名
 
 ```
 gamekb/                            ← suite 仓外一层（..\gamekb）
-  2026-11-05_26454866/            ← 每版一目录：<捕获日期>_<buildid>；只保留最新一版（sync 收尾自动清旧版）
-    meta.json                      ← 见下方 schema
+  2026-12-30_27783103/            ← 每版一目录：<捕获日期>_<buildid>；默认保留最近 2 代（-KeepVersions 2）
+    meta.json                      ← 见下方 v2 schema（含五元组哈希/Unity/工坊上限/interop 哈希/partial）
     binaries/
       GameAssembly.dll
       global-metadata.dat
     il2cpp/
       dump.cs  script.json  stringliteral.json
     tables/
-      _index.json                  ← 表名/行数/字段清单/内容哈希（含 _DONE 自证）
-      Config_Item.json  Config_Furniture.json  ...
+      _index.json  _DONE.txt       ← 表名/行数/字段清单/纯净内容哈希（145 表、0 degraded）
+      Config_GlobalSetting.json  Config_Item.json  Config_Furniture.json  ...
     webui/                         ← StreamingAssets\WebUI 全量镜像
-    diff_from_2026-10-23.md        ← 与上一版的结构 diff + mod 兼容核对结果（自动生成；上一版目录
-                                     被清理后此报告是唯一的跨版增量记录）
-  steam_shots/  webui_shots/       ← 截图等工件目录（非版本快照，sync 不碰）
+    workshop_api/                  ← <游戏>\Mods\_Guide\ 全量镜像（schema/ChangeLog/Lua API/官方配方数据）
+    diffs/                         ← 四层结构化 diff（清旧前前置落盘）+ 官方工坊严格校验报告
+      diff_il2cpp.json    diff_il2cpp.md
+      diff_webui.json     diff_webui.md
+      diff_tables.json    diff_tables.md
+      diff_workshop_api.json  diff_workshop_api.md
+      workshop_mod_report.json
+    compat_report.json             ← 全套件 34 单元双轨兼容性扫描报告（JSON + MD）
+    compat_report.md
+  2026-12-30_27783103.hotfix-prev/ ← 仅同日同 buildid 二次热修时短暂存在作 diff 基线，收尾自动清理
+  steam_shots/  webui_shots/       ← 截图等工件目录（非 ^\d{4}-\d{2}-\d{2}_\d+$，sync 不碰）
 ```
 
-- `meta.json` schema：
+- `meta.json` schema（v2）：
 
 ```json
 {
-  "buildid": 26157732,
-  "runtime_assets_version": "1.1.19611",
+  "buildid": 27783103,
+  "runtime_assets_version": "1.3.26018",
   "unity_version": "6000.2.7f2 (9f600a1b48e4)",
-  "captured_at": "2026-10-23T20:10:43+08:00",
-  "sha256": { "GameAssembly.dll": "…", "global-metadata.dat": "…" },
-  "tools": { "il2cppdumper": "6.7.46", "dumpdiff": "1.0" },
+  "workshop_format_max": 23,
+  "workshop_api_max": 18,
+  "captured_at": "2026-12-30T11:34:38+08:00",
+  "sha256": {
+    "GameAssembly.dll": "…",
+    "global-metadata.dat": "…",
+    "Mods/_Guide/ChangeLog_zh.md": "…"
+  },
+  "interop_assembly_hash": "e8d6e33eb2bb3e99bc5ec2208b4d288e",
+  "tools": { "il2cppdumper": "6.7.46", "dumpdiff": "2.0" },
   "partial": false,
-  "notes": "人工备注：本版要点（如：新增 HomeStock 家仓体系；官方加了配方静态缓存）"
+  "notes": "人工备注：本版要点"
 }
 ```
 
-- 工具不入 gamekb，归仓库 `tools/gamekb/`（入库，见 §5）：`dumpdiff.js`、`sigscan.js`、
-  `modcompat_check.js`、`moddeps.json`（mod 依赖清单数据）、`gamekb_sync.ps1`。
+- 工具不入 gamekb，归仓库 `suite/tools/gamekb/`（入库，见 §4）：
+  - 同步编排：`gamekb_sync.ps1`、`gamekb_sync_lib.ps1`
+  - 四层 diff：`dumpdiff.js`、`webuidiff.js`、`tablesdiff.js`、`workshopdiff.js`
+  - 双轨兼容与契约：`compat_scan.js`、`contract_extract.js`、`AbiCheck/`（Mono.Cecil CLI）、`sigscan.js`、`suite-roster.json`、`modshared-contract.json`、`lib/`、`tests/`
+  - 已退役（保留只读供 `--migrate-moddeps` 兼容）：`moddeps.json`、`modcompat_check.js`
 
 ## 4. git 与版权红线
 
 - **数据目录在 suite 仓外一层（`..\gamekb\`），不在任何 git 仓内**（2026-10-28 迁移 T5 定址；
   早先"整目录 .gitignore"方案留有 `/gamekb/` 锚位未用）。理由：dump/表数值/游戏二进制/
-  WebUI 资源均为游戏本体衍生物，仓库公开（GitHub 组织 survivallog-mods：中枢仓与 12 mod 仓），公开即侵权风险，
+  WebUI 资源/官方 `_Guide` 镜像均为游戏本体衍生物，仓库公开，公开即侵权风险，
   与 N网 mod 转载红线（[03-教训与红线.md](03-教训与红线.md)）同理。
-- **公开内容仅限**：`tools/gamekb/` 工具源码、`moddeps.json`（只有符号名清单，属 mod 开发接口
-  描述）、本文档。diff 报告含游戏符号明细，**留在本地 gamekb 内不入库**。
+- **公开内容仅限**：`suite/tools/gamekb/` 工具源码与 `suite-roster.json` / `modshared-contract.json`、各活跃仓 `SurvivalLog.<Mod>/game-contract.json`、工坊仓 `contracts/<slug>.game-contract.json`（只含接口软契约与调用链摘要）、本文档与 ADR 001–003。四层 diff 与 `compat_report.*` 含游戏符号明细，**留在本地 gamekb 内不入库**。
 - 现有先例延续：`tools/il2cppdumper/`、`tools/webui_src/`、`tools/il2cpp_out/` 已在 .gitignore；
-  实现后 `tools/webui_src/` 停止更新（被 gamekb/<ver>/webui 取代），目录保留一个 README 指路。
+  `tools/webui_src/` 已停止更新（被 `gamekb/<ver>/webui` 取代）。
 
 ## 5. 同步流水线 `tools/gamekb/gamekb_sync.ps1`
 
-纯 ASCII（PS 5.1 无 BOM 坑红线）。步骤：
+纯 ASCII（PS 5.1 无 BOM 坑红线），全部 JSON/MD 产物强制 UTF-8 无 BOM。步骤：
 
-1. **定位游戏**：注册表 `HKCU:\Software\Valve\Steam` → libraryfolders.vdf → `appmanifest_4164790.acf`
-   取 installdir + buildid（路径链 2026-10-18 实证）。
-2. **幂等闸**：buildid 与 `gamekb/` 下最新目录相同 → 打印"无更新"退出 0。
-3. **建目录** `gamekb/<日期>_<buildid>/`，拷源二进制并算 SHA256，记 RuntimeAssets 版本/Unity 版本。
-4. **跑 dumper**：3 参 CLI（exe 在 tools/il2cppdumper/，被 gitignore——**缺失时明确报错提示先放回**，
-   不静默跳过）。坑位（两次实证）：输出落 exe 所在目录而非第三参 → 脚本跑前检查 exe 目录无未迁移
-   dump 产物，跑后从 exe 目录**移动**（非复制）到 `<ver>/il2cpp/`，天然防覆盖。
-5. **拷 WebUI**：robocopy /MIR → `<ver>/webui/`。
-6. **生成 diff**：`node tools/gamekb/dumpdiff.js <prev>/il2cpp/dump.cs <ver>/il2cpp/dump.cs` →
-   `<ver>/diff_from_<prev>.md`。关注类列表自动取自 moddeps.json（`-Focus` 参数）。
-7. **兼容核对**：`node tools/gamekb/modcompat_check.js <ver>` → 结果追加进 diff 报告。
-8. **表数据（半自动）**：打印提示"启动游戏跑 ConfigDumpProbe"。`-AutoProbe` 开关可选全自动：
-   `steam://rungameid/4164790` 拉起 → 轮询 `BepInEx\gamekb_tables\<runtime_assets_version>\_DONE.txt`（版本号=meta.json 的 runtime_assets_version，采集前从游戏目录 RuntimeAssets_MainPackage.version 读得）（表就绪
-   约 15–25 秒后写出）→ 确认后 taskkill + 回读进程死透再收文件。**作者正在玩时绝不自动杀进程**
-   （runtime-probe 红线：先守望等游戏进程自然退出；无法确认闲置就退出自动模式留给人工）。
-9. **保留策略（收尾自动执行）**：新版完整（表 `_DONE.txt` 已收）后自动清理旧版本目录，只留最新
-   `-KeepVersions`（默认 1）份；表未收齐时**不清理**（diff 与续跑都还要旧版）。截图等工作目录
-   （非 `YYYY-MM-DD_*` 命名）不参与清理。
-10. **收尾打印**：ADDED/REMOVED 类型数、modcompat ✓/✗、表 dump 状态、`notes` 提醒人工补要点。
+1. **定位游戏 + Gate 0 注入链检查**：注册表 `HKCU:\Software\Valve\Steam` → `libraryfolders.vdf` → `appmanifest_4164790.acf` 定位安装目录；校验注入链 4 件套（`winhttp.dll`、`doorstop_config.ini`、`dotnet\`、`BepInEx\core\BepInEx.Unity.IL2CPP.dll`），`-AutoProbe` 时缺失即拒绝执行。
+2. **五元组幂等闸与动作决策**：计算五元组 `(buildid, GameAssembly.dll SHA256, global-metadata.dat SHA256, runtime_assets_version, Mods\_Guide\ChangeLog_zh.md SHA256)`：
+   - 与最新完整快照（`partial == false`）完全一致 → `noop` 退出 0；
+   - 同目录五元组一致但 `partial == true` → `resume` 续跑缺项；
+   - 同日同 `buildid` 但五元组任一项变化（热修）→ 将旧目录暂移为 `<ver>.hotfix-prev` 作本轮 diff 基线（独立于 `^\d{4}-\d{2}-\d{2}_\d+$` 排序，收尾随保留策略清理），走 `hotfix` 全采；
+   - 新日期或新 `buildid` → `fresh` 新建 `<YYYY-MM-DD>_<buildid>`。
+3. **6 层离线采集**：拷贝源二进制 → 跑 Il2CppDumper（跑前查残留防覆盖、自动将 `config.json` `RequireAnyKey` 改为 `false`、`try/finally` 释放进程句柄、跑后从 exe 目录**移动**产物至 `<ver>/il2cpp/`）→ `robocopy /MIR` 镜像 `webui/` 与 `workshop_api/`（`<游戏>\Mods\_Guide\`）→ 实读 `UnityPlayer.dll` 版本与 `workshop_api/schema/mod.schema.json` 上限写出初始 `meta.json`（`partial: true`）。
+4. **前置离线三层 diff**：在 `<ver>/diffs/` 生成 `diff_il2cpp.{json,md}`（`dumpdiff.js` 剥 `|-RVA:`/短偏移/保留泛型元数与嵌套类）、`diff_webui.{json,md}`（`webuidiff.js` 按 `lib/roster.js` 动态排除套件自写图标）、`diff_workshop_api.{json,md}`（`workshopdiff.js` 拆 `ChangeLog_zh.md` + Schema + Lua API + 官方配方碰撞基线）。
+5. **纯净沙箱 `-AutoProbe`（单次启动同采 `interop` + `tables`）**：
+   - **单实例红线**：检测到 `SurvivalLog` 进程在跑时**绝不等待、绝不杀进程**，立即降级离线并保持 `meta.json.partial = true`。
+   - **崩溃自愈与插件隔离**：空闲时先检查并还原历史残留的 `BepInEx\plugins._sync_hold\`，再将当前所有已装插件整体暂移至 `plugins._sync_hold\`，仅拷入最新构建的临时 `SurvivalLog.ConfigDumpProbe.dll`。
+   - **强制刷新过期 `interop`**：若本机二进制 SHA256 与现有 `.gamekb-stamp.json` 不符，主动删除 `BepInEx\interop\assembly-hash.txt` 强制 BepInEx 重生 `interop/*.dll`。
+   - **无弹窗直启**：写入临时 `<游戏>\steam_appid.txt`（`4164790`，仅新建时清理）并直接启动 `SurvivalLog.exe -nomods`（隔离全部工坊 Mod 且绕开 `steam://` 自定义参数确认弹窗）。
+   - **自证与收尾**：同时轮询 `BepInEx\gamekb_tables\<raVer>\_DONE.txt` 与 `BepInEx\interop\assembly-hash.txt` 就绪 → 强杀并回读确认进程死透 → 移走表目录至 `<ver>/tables/` → 写入 `<游戏>\BepInEx\interop\.gamekb-stamp.json`（记录 `assemblyHash` + 双二进制 SHA256，取代 `LastWriteTime` 作为 Gate 0 权威新鲜度判据）→ 更新 `meta.json` 的 `interop_assembly_hash` 并置 `partial = false`；`finally` 内**无条件还原 `plugins._sync_hold\`、删临时探针 DLL 与新建的 `steam_appid.txt`**。
+6. **官方工坊严格校验（`-SkipWorkshopValidate` 可跳过）**：沙箱还原后，在 `DOORSTOP_DISABLE=TRUE` + 临时 `steam_appid.txt` 下直跑 `SurvivalLog.exe -validate-mods -validate-mods-strict -modpath "<workshop>\mods"`（对未检查/禁用项逐个补跑单 Mod 校验），先判退出码 `2`/超时 → 标 `CANNOT_VALIDATE`（严禁读陈旧 `mod_report.json`），按 `folder` 归并写入 `<ver>/diffs/workshop_mod_report.json`。
+7. **表 diff + 双轨兼容扫描 + 保留策略清理**：
+   - 表齐后跑 `tablesdiff.js` → `<ver>/diffs/diff_tables.{json,md}`；
+   - 跑 `compat_scan.js` → `<ver>/compat_report.{json,md}`；
+   - 按 `-KeepVersions`（默认 **2**）清理更早快照目录及 `.hotfix-prev`；当新版仍 `partial == true` 或表未收齐时**绝不清理旧版**。
 
-失败处理：任何一步失败打印到哪一步、已产出什么、重跑方式（幂等：目录已存在则续跑缺项）。
+## 6. ConfigDumpProbe v2 规格（`suite/SurvivalLog.ConfigDumpProbe`）
 
-## 6. ConfigDumpProbe 规格（`SurvivalLog.ConfigDumpProbe`）
+一次性取证探针，与 ActionProbe/ViewportProbe 同族。**红线：探针 ≠ 玩家 mod**——绝不进发布白名单、安装器 `[Files]` 与 `InstallDelete` 名单，且 **v2 起不再常驻 `BepInEx\plugins\`**，仅由 `-AutoProbe` 临时注入并在 `finally` 移出。
 
-一次性取证探针，与 ActionProbe/PowerProbe 同族。**红线：探针 ≠ 玩家 mod**——绝不在 $suiteMods
-白名单、安装器 [Files]、InstallDelete 名单里（跑完留玩家机器无害，但绝不随套件分发）。
+- **触发**：轮询 `ConfigManager` 实例就绪 + 首个 `_Config_*_Dict` 非空（主菜单阶段即就绪），经两轮间隔快照比对（表数与各行数不变）确认加载稳定后开始 dump。
+- **动态泛型枚举与去重**：反射 `ConfigManager` 全部 `_Config_*_Dict` 字段/属性，从泛型实参动态读取 `TKey` 与 `TValue`（不再硬编码 `typeof(int)`，完整覆盖 `Config_GlobalSetting` 等字符串键表）；按 `rowType` 去重并跳过复合键二级索引（如 `_Config_DailyWeather_DayHour_Dict`）。
+- **纯净列序列化与去噪**：显式过滤 `Il2CppObjectBase` 属性（`Pointer`/`ObjectClass`/`WasCollected`）与编译器生成的 `*_k__BackingField`；主键写入行对象的 `_key`（经统一 `ValueToJson` 转换且不混入 `columns`），保证同类未变表跨版本内容 SHA256 100% 稳定。单表序列化包入 `try/catch`，非可序列化字段降级为 `ToString()` 并在 `_index.json` 标注 `degraded`（v2 实测 145 表 **0 degraded**）。
+- **产物与自证**：逐表写 `BepInEx\gamekb_tables\<runtime_assets_version>\`，全部落盘并 Flush 后写 `_index.json` 与 `_DONE.txt`（格式：`tables=<N> rows=<R> deg=<D> ver=<raVer> at=<timestamp>`）。零配置（不写 cfg）、不挂 Harmony（纯读）。
 
-- **触发**：轮询 ConfigManager 实例就绪 + 首个 `_Config_*_Dict` 非空（主菜单阶段即就绪，实证），
-  再做两轮间隔快照比对（表数与各行数不变）才算加载完毕，开始 dump。
-- **枚举**：反射 ConfigManager 全部公有 `_Config_*_Dict` 字段 → 每表一个 JSON：
+## 7. 双层契约与双轨兼容扫描体系（替代旧 `moddeps.json` + `modcompat_check.js`）
 
-```json
-{ "table": "Config_Item", "rows": 4187,
-  "columns": ["ID", "Name", "Category", "StackLimit", "UseAction", "…"],
-  "data": [ { "ID": 110001, "…": "…" }, … ] }
-```
+> **历史迁移说明（2026-12-30）**：集中式 `suite/tools/gamekb/moddeps.json` 与 `modcompat_check.js` 已正式退役（保留只读仅用于 `contract_extract.js --migrate-moddeps` 向后兼容）。现行体系按 [ADR 001](adr/001-hybrid-abi-scan-and-per-mod-contract.md) 与 [ADR 003](adr/003-tiered-autofix-boundary-and-safety-gates.md) 运行。
 
-  值序列化：基础类型直出；List/字典递归 JSON；遇到非可序列化类型降级为 `ToString()` 并在
-  `_index.json` 标注该字段 degraded。
-- **产物与自证**：逐表写 `BepInEx\gamekb_tables\<runtime_assets_version>\`（进程内拿不到 buildid，以 RuntimeAssets 版本号为键），全部写完后写 `_index.json`（表名/
-  行数/字段清单/每表内容哈希）再写 `_DONE.txt`（总表数/总行数/时间戳）——sync 以 `_DONE.txt`
-  为成功判据（BepInEx 日志强杀不落盘红线：自证文件即真相）。
-- **零配置**：不写 cfg（cfg 首跑固化坑）、不挂 Harmony（纯读）、每文件写完即 Flush 关闭。
-- **性能**：一次性全表序列化在主菜单做，几十 MB JSON 秒级，不做增量不做缓存。
-
-## 7. moddeps.json 与 modcompat_check.js
-
-`tools/gamekb/moddeps.json`——全套件对外部代码的完整依赖清单（2026-10-23 排查已人工核对过一轮，
-直接固化）。schema：
-
-```json
-{
-  "StackLimit999": {
-    "harmony": [
-      { "type": "GameCore.HotUpdate.Battle.Logic.ItemManager", "method": "AddItem", "params": 8 },
-      { "type": "GameCore.HotUpdate.ReduxUI.WebUIVm", "method": "HandleCallback" }
-    ],
-    "configFields": [],
-    "nativeSigs": []
-  },
-  "FridgeChill": {
-    "harmony": [],
-    "configFields": [
-      { "accessor": "_Config_Furniture_Dict", "rowType": "Config_Furniture", "fields": ["ColdRate"] }
-    ],
-    "nativeSigs": [
-      { "name": "TalentCapBytePatch",
-        "sigHex": "F30F5CD9F30F5FD3F30F59D0F30F1005????????F30F5FC2C3",
-        "wildcardNote": "????=rel32 通配（第 17–20 字节）", "expectOldSlot": 0.1, "expectHits": 1 }
-    ]
-  }
-}
-```
-
-`modcompat_check.js <ver>` 逐项核对新版 gamekb：
-- harmony → 在 `il2cpp/dump.cs` 查类型存在 + 方法名存在（参数个数粗核对；签名级精对交给运行时
-  Harmony 报错兜底）；
-- configFields → 类型 + 字段名存在；再对 `tables/` 新版 JSON 核对字段仍在表头（schema 变更即红）；
-- nativeSigs → 调 `sigscan.js` 对 `binaries/GameAssembly.dll` 静态扫（命中数 + 旧槽值双验）。
-
-输出：逐 mod ✓/✗ 清单 + 汇总（exit code 非零 = 有红，供发版门禁消费）。**新增 mod 或改挂钩点时
-必须同步维护 moddeps.json**（与 DESIGN.md 同规则，写进各 mod DESIGN.md 迭代维护清单）。
+1. **动态活跃花名册（`suite-roster.json` + `lib/roster.js`）**：自动扫描父工作区全部活跃 BepInEx 仓（排除 `suite-roster.json` 内 `archived` 归档仓）、`survivallog-workshop-mods/mods/*` 官方工坊 Mod 及 `suite/ModShared`（当前共 **34 个活跃单元**：28 BepInEx + 5 Workshop + 1 ModShared）。
+2. **极简标准化软契约（`contractSpec: 1`）**：
+   - BepInEx 活跃仓：`<Mod>/SurvivalLog.<Mod>/game-contract.json`（不入 `<EmbeddedResource>`，不打进 DLL）；
+   - 公共源码 `ModShared`：`suite/tools/gamekb/modshared-contract.json`（避开 `push_modshared.ps1` 自动镜像，检测结论自动级联至全部下游消费仓）；
+   - 官方工坊 Mod：`survivallog-workshop-mods/contracts/<slug>.game-contract.json`（不放进 `mods/<slug>/` 防污染上传包）。
+   - **只登记机器猜不到的 6 维软契约与 1–5 条 `chains`**（`hooks`/`events`/`typeWatch`/`tables`/`enums`/`webui`/`assets`/`save`/`nativeSigs`/`workshop`/`chains`），普通 C# 编译期直调由 `AbiCheck` 零文档覆盖；空段省略。
+3. **双轨硬校验 + 漂移防护**：
+   - **Pass 1（`AbiCheck` Mono.Cecil CLI）**：注册 `interop` + `core` + `dotnet` 三目录，强制校验 `HasThis` 与 `.ctor`/`.cctor` 声明类型严格匹配，直接扫描每个活跃 BepInEx 仓最新 release zip（或未发版 bin DLL）中的全部 DLL，秒级捕获 `missing-type` / `missing-member` / `return-type-changed` / `optional-param-added` / `param-mismatch` / `static-mismatch`，并支持 `--verify-contract` 核对 `hooks`/`enums`（含 `global-metadata.dat` 常量值）。
+   - **Pass 2（`dotnet build` + `*.Tests.csproj`）**：`compat_scan.js --build-all` 或定点修复时重编并再扫新编 DLL。
+   - **工坊轨**：消费 `<ver>/diffs/workshop_mod_report.json` + `<游戏>\Mods\mod_report_runtime.txt` + `diff_workshop_api.json` + 官方配方多重集碰撞检测（含 `disabled:true`）+ `workshop.generators` 沙箱干跑。
+   - **防漂移（`contract_extract.js`）**：按 `.csproj` 精确编译集与官方白名单抽取候选（`--extract`）并对 5 类高置信度软锚点执行 `--check-drift`（标出 `DRIFT`/`STALE`/`DISABLED_SOURCE`，支持精确 `ignoreDrift` 豁免）。
+4. **编排与上层闭环**：`compat_scan.js <verDir>` 统一执行 Gate 0 + 双轨硬校验 + 6 维契约评估 + 漂移检查，产出 `<ver>/compat_report.{json,md}`（Gate 0 未绿顶栏标 `[PARTIAL_SCAN]`，有非 `GREEN`/`REVIEW` 项退出码 1）；`survivallog-game-sync` Skill 消费该报告，按 **L1 / L2 / L3 分级边界、4 条 L1→L3 硬红线、脏树 `DIRTY_SKIP`、L2 两轮熔断回滚与 UI 核验门禁**完成闭环适配。
 
 ## 8. 与开发/发版流程的联动
 
-1. **DESIGN.md**：每个 mod 的 DESIGN.md 增加"验证于 gamekb：`<目录名>`"一行，随验证更新。
-2. **RE 笔记版本锁定**：任何文档/记忆引用方法地址（RVA）、字段偏移，必须带 gamekb 版本号；
-   跨版本引用旧地址一律先 `dumpdiff.js` 确认（本次更新 ConfigManager 尾部新增私有字段、
-   State_Web_ToolTable 头部插新字段——偏移漂移是常态，符号名才是稳定锚）。
-3. **发版门禁顺序**（接进 05 号文档的流程）：游戏有更新 → `gamekb_sync.ps1` → diff 报告人工过目 →
-   modcompat 全绿 → 实机启动一次看各 mod 自证"生效" → 走 publish.ps1。
-4. **表数值查阅**：写 mod 找设定实数（食物保鲜/家具电力/配方材料…）直接查 `gamekb/<ver>/tables/`，
-  不再临时写探针。
+1. **契约与 DESIGN.md 同步**：改挂钩点、配置表字段、WebUI 注入面或工坊引用时，必须同步维护该仓 `game-contract.json`（或 `modshared-contract.json` / `contracts/<slug>.game-contract.json`）与 `DESIGN.md`，并跑 `contract_extract.js --check-drift` 与 `compat_scan.js --mod <Name>` 确认 `0 DRIFT / 0 STALE`。`verifiedGamekb` 仅在 Gate 0 全绿、单测/ABI 全过且无挂起 UI 核验项时才推进。
+2. **RE 笔记版本锁定**：任何文档/记忆引用方法地址（RVA）、字段偏移，必须带 gamekb 版本号；跨版本引用旧地址先查 `<ver>/diffs/diff_il2cpp.md`。
+3. **更新适配与发版门禁顺序**（接进 05 号文档与 `survivallog-game-sync` / `survivallog-release` Skill）：
+   游戏更新 → `gamekb_sync.ps1 -AutoProbe` → 过目 `<ver>/compat_report.md` 与 `<ver>/diffs/` → 按 L1/L2/L3 边界适配并验证（WebUI 改动必经实机/浏览器核验）→ 无红灯后移交 `survivallog-release` / 各仓 `release.ps1` 发版。
+4. **表数值查阅**：写 mod 找设定实数（含 `Config_GlobalSetting` 全局常量）直接查 `gamekb/<ver>/tables/`（145 张纯净表，无插件污染），不再临时写探针。
 
 ## 9. 首版基线（从现有产物迁入，实施第 2 步；两目录已于 2026-11-05 按"只留最新"策略清理，下表留档）
 
@@ -213,14 +193,16 @@ gamekb/                            ← suite 仓外一层（..\gamekb）
 
 | 风险 | 对策 |
 |---|---|
-| dumper 输出落 exe 目录覆盖产物 | sync 脚本"移动而非复制"+ 跑前检查（§5.4，两次实证坑） |
-| 游戏改表结构（字段增删/改名） | modcompat 亮红人工评估；dumpdiff 的 CHANGED 明细定位到行 |
-| ConfigDumpProbe 混进发布套件 | 探针红线名单制（§6），publish.ps1 白名单不含它（与 ActionProbe 同治理） |
-| 表 dump 时作者正在玩 | -AutoProbe 默认关；守望等自然退出，不确定就人工（§5.8） |
-| 磁盘增长 | 只留最新一版（~1GB/版，2026-11 起单版 webui 镜像已涨至 ~500MB）；sync 收尾自动清旧版 |
-| ps1 编码坑 | ASCII-only 规则（BOM 红线） |
-| Il2CppDumper.exe 被 gitignore 后换机缺失 | sync 报错并给下载指路（Perfare/Il2CppDumper net6-win） |
-| moddeps 清单与代码漂移 | 规则进各 mod DESIGN.md 迭代维护清单：改挂钩点必须同步 moddeps.json |
+| dumper 输出落 exe 目录覆盖产物 / `RequireAnyKey` 卡死 | sync 脚本跑前检查残留、自动置 `RequireAnyKey=false`、跑后"移动而非复制"（§5.3） |
+| 采表时本机插件污染内存表或工坊 Mod 干扰 | `-AutoProbe` 将插件移至 `plugins._sync_hold\` + 直启 `SurvivalLog.exe -nomods` + `finally` 无条件还原（§5.5） |
+| Steam 时间戳导致 `interop` 假新鲜 | 彻底弃用 `LastWriteTime`，以 `BepInEx\interop\.gamekb-stamp.json` 双 SHA256 作 Gate 0 权威判据；二进制变更时主动删 `assembly-hash.txt` |
+| 坏 BepInEx 插件拖死官方工坊校验或读取陈旧 `mod_report.json` | 沙箱还原后在 `DOORSTOP_DISABLE=TRUE` 下跑 `-validate-mods-strict`；先判退出码 `2`/超时标 `CANNOT_VALIDATE` |
+| ConfigDumpProbe 混进发布套件或常驻拖慢启动 | 探针红线名单制（§6），publish 白名单不含它，且 `-AutoProbe` 用后即删 |
+| 表 dump 时作者正在玩 | 检测到 `SurvivalLog` 进程运行即中止 `-AutoProbe` 并降级 `partial=true`（§5.5） |
+| 磁盘增长 | 默认保留最近 2 代完整快照（`~2GB`，`-KeepVersions 2` 可调），表未收齐时不清理 |
+| ps1 编码坑 | `.ps1` 一律 ASCII-only；JSON/MD 一律 UTF-8 无 BOM |
+| 契约与源码漂移 | `contract_extract.js --check-drift` 纳入 `compat_scan.js` 常规门禁；改挂钩点必同步 `game-contract.json` 与 `DESIGN.md` |
+| 假 L1 自动重编掩盖语义变化或污染脏工作区 | 4 条确定性 L1→L3 硬红线 + 脏工作区 `DIRTY_SKIP` + L2 两轮熔断回滚（ADR 003） |
 
 ## 12. 附：本机制验证过的实证链（2026-10-23）
 
@@ -245,12 +227,19 @@ gamekb/                            ← suite 仓外一层（..\gamekb）
 - 保留策略执行：清理 2026-10-21/2026-10-23 两目录（释放 ~1.2GB）与游戏侧旧表 dump；
   幂等闸验证 `no update ... exit 0`。
 
+### 附：2026-12-30 v2 架构实机同步与全套件验证实证（`2026-12-30_27783103`）
+
+- 更新检测与元数据：appmanifest buildid `27783103`、RuntimeAssets `1.3.26018`、Unity `6000.2.7f2 (9f600a1b48e4)`、官方工坊上限 `workshop_format_max=23 / workshop_api_max=18`、`interop_assembly_hash=e8d6e33eb2bb3e99bc5ec2208b4d288e`、`partial=false`；
+- 纯净沙箱采表：`gamekb_sync.ps1 -AutoProbe` 通过 `plugins._sync_hold\` + `steam_appid.txt` + `SurvivalLog.exe -nomods` 单次直启完成全表与 `interop` 采集，落盘 **145 张表 / 65,268 行 / 0 degraded**（完整涵盖 `Config_GlobalSetting` 等字符串键表，无 `Pointer`/`*_k__BackingField` 噪声），写出 `BepInEx\interop\.gamekb-stamp.json` 并完整还原全部已装插件；
+- 四层 diff 与工坊校验：`<ver>/diffs/` 下产出 `diff_il2cpp.{json,md}`、`diff_webui.{json,md}`、`diff_tables.{json,md}`、`diff_workshop_api.{json,md}` 与 `workshop_mod_report.json`（`DOORSTOP_DISABLE=TRUE` 隔离校验）；
+- 全套件双轨扫描：`compat_scan.js` 覆盖全部 **34 个活跃单元**（28 BepInEx + 5 Workshop + 1 ModShared），Gate 0 全绿、**`0 MISSING_CONTRACT`、`0 DRIFT`、`0 STALE`**；Pass 1 `AbiCheck` 当场命中真实断链（`CraftQueue` `BattleLogicWorld.get__lastPauseStack` `missing-member` L3、`PreDisasterLoot` `DropItemManager.DropItemFromBagAt` `optional-param-added` `DIRTY_SKIP(L1)`），WebUI 监听规则命中 `ShopUI`/`createViewportFit` 等变动并按级归类。
+
 ## 13. 迭代维护清单（改动类型 → 必须同步的章节）
 
 | 改动 | 同步 |
 |---|---|
-| 新增 mod / mod 改挂钩点（Harmony 目标、表字段、字节签名） | `tools/gamekb/moddeps.json` + 该 mod DESIGN.md"验证于 gamekb"行 |
-| 游戏更新 | 跑 `gamekb_sync.ps1`；新目录 meta.json 的 notes 补要点；diff_from_*.md 过目 |
-| 探针行为变化（表格式/目录键/自证文件） | 本文 §6 + `SurvivalLog.ConfigDumpProbe` 头注释 |
-| 工具 CLI 变化 | `tools/gamekb/README.md` |
+| 新增活跃 Mod / 改挂钩点、表字段、WebUI 注入面、字节签名或工坊引用 | 对应 `game-contract.json`（或 `modshared-contract.json` / `survivallog-workshop-mods/contracts/<slug>.game-contract.json`）+ 该仓 `DESIGN.md`，并跑 `contract_extract.js --check-drift` 与 `compat_scan.js --mod <Name>` |
+| 游戏更新 | 走 `survivallog-game-sync` Skill：跑 `gamekb_sync.ps1 -AutoProbe` → 过目 `compat_report.md` 与 `diffs/` → 按 L1/L2/L3 边界适配；新目录 `meta.json` 的 `notes` 补要点 |
+| 探针行为变化（表格式/目录键/自证文件） | 本文 §6 + `suite/SurvivalLog.ConfigDumpProbe/ConfigDumpProbePlugin.cs` |
+| 工具 CLI 或契约协议变化 | `suite/tools/gamekb/README.md` + `survivallog-game-sync` Skill + ADR 001–003 |
 | 发版流程变化 | docs/05 与本文 §8 互相校对 |

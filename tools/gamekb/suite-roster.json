@@ -1,0 +1,5 @@
+{
+  "archived": ["BackpackExpand", "CabinetBurden", "CabinetSize"],
+  "workshopRepo": "survivallog-workshop-mods",
+  "sharedContracts": ["suite/tools/gamekb/modshared-contract.json"]
+}

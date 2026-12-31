@@ -1,4 +1,14 @@
 {
+  "_deprecated": {
+    "status": "RETIRED",
+    "retiredAt": "2026-12-30",
+    "replacedBy": {
+      "bepinex": "<Mod>/SurvivalLog.<Mod>/game-contract.json (contractSpec: 1)",
+      "modShared": "suite/tools/gamekb/modshared-contract.json",
+      "workshop": "survivallog-workshop-mods/contracts/<slug>.game-contract.json"
+    },
+    "note": "集中式 moddeps.json 已于 2026-12-30 退役；全套件 34 个活跃单元已迁至每 Mod 极简 game-contract.json + AbiCheck + compat_scan.js 体系。本文件仅只读保留供 contract_extract.js --migrate-moddeps 向后兼容，禁止继续维护。"
+  },
   "StackLimit999": {
     "harmony": [
       {
@@ -101,6 +111,11 @@
       {
         "type": "GameCore.HotUpdate.ReduxUI.Ac_ToolTable_RefreshBag",
         "method": "SendAction"
+      },
+      {
+        "type": "GameCore.HotUpdate.ReduxUI.Reducer_Web_HusbandryUpgrade",
+        "method": "RA_Open",
+        "params": 3
       }
     ],
     "configFields": [
@@ -202,6 +217,51 @@
         "type": "GameCore.HotUpdate.GameKey",
         "method": "get_GlobalSetting_RebirthMaxChances",
         "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.TowerWaveManager",
+        "method": "IsWaveOperationLocked",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.InstallPlanManager",
+        "method": "IsTowerSlotLockedByWave",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.TowerDefensePlanBridge",
+        "method": "OnQueryWaveOperationLocked",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.Furniture",
+        "method": "ProcessSelect",
+        "params": 5
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.Furniture",
+        "method": "GetAvailableFurnitureFuncsForRecommend",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ACT_RobotHasWork",
+        "method": "Run",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ACT_RobotHasRepairChore",
+        "method": "Run",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ACT_RobotEnqueueRepairChore",
+        "method": "Run",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.RobotComponent",
+        "method": "TickRepairWake",
+        "params": 2
       }
     ],
     "configFields": [
@@ -209,6 +269,7 @@
         "accessor": "_Config_DefenseLv_Dict",
         "rowType": "Config_DefenseLv",
         "fields": [
+          "unlock_recipes",
           "unlock_recipes_P1",
           "unlock_recipes_P2",
           "unlock_recipes_P3",
@@ -249,6 +310,15 @@
           "Name_Local",
           "Name"
         ]
+      },
+      {
+        "accessor": "_Config_PlayerSelect_Dict",
+        "rowType": "Config_PlayerSelect",
+        "fields": [
+          "ID",
+          "IsUnlocked",
+          "Name_Local"
+        ]
       }
     ],
     "nativeSigs": []
@@ -267,7 +337,7 @@
     "nativeSigs": [
       {
         "name": "TalentCapBytePatch",
-        "sigHex": "F30F5CD9F30F5FD3F30F59D0F30F1005????????F30F5FC2C3",
+        "sigHex": "F30F5CC7F30F5FC8F30F59CEF30F1035????????F30F5FF1",
         "rel32ByteOff": 16,
         "expectOldSlot": 0.1,
         "expectHits": 1
@@ -526,7 +596,7 @@
       {
         "type": "GameCore.HotUpdate.Battle.Logic.Zombie",
         "method": "TakeHpDamage",
-        "params": 1
+        "params": 2
       },
       {
         "type": "GameCore.HotUpdate.Battle.Logic.PowerManager",
@@ -557,6 +627,41 @@
         "type": "GameCore.HotUpdate.Battle.BattleResource",
         "method": "LoadGameObject",
         "params": 5
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.Furniture",
+        "method": "OnFuelGeneratorFuelAdd",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.Furniture",
+        "method": "Initialize",
+        "params": 6
+      },
+      {
+        "type": "GameCore.HotUpdate.ReduxUI.Reducer_Web_FuelGenerator",
+        "method": "CheckFuelAdmission",
+        "params": 3
+      },
+      {
+        "type": "GameCore.HotUpdate.ReduxUI.Reducer_Web_FuelGenerator",
+        "method": "RefreshBagItems",
+        "params": 3
+      },
+      {
+        "type": "GameCore.HotUpdate.ReduxUI.Reducer_Web_FuelGenerator",
+        "method": "RA_Open",
+        "params": 2
+      },
+      {
+        "type": "GameCore.HotUpdate.ReduxUI.WebUI_FuelGenerator",
+        "method": "GetMsg",
+        "params": 2
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.PowerManager",
+        "method": "CalculateCapacity",
+        "params": 1
       }
     ],
     "configFields": [
@@ -753,6 +858,21 @@
         "fields": [
           "Params3"
         ]
+      },
+      {
+        "accessor": "_Config_FurnitureElectrical_Dict",
+        "rowType": "Config_FurnitureElectrical",
+        "fields": [
+          "ID",
+          "ElectricalType",
+          "BasePower",
+          "FuelSlotCount",
+          "FuelRate",
+          "Capacity",
+          "FuelCost",
+          "InjectPower",
+          "AllowedRooms"
+        ]
       }
     ],
     "nativeSigs": [],
@@ -760,7 +880,8 @@
       "CoilLink 在档位变化时改写线圈配置行(99006) Attack 并调官方 TowerDeviceComponent.OnInit 重快照",
       "PrismForward 在 TowerCombatManager.FireDevice prefix 内临时改写组件 Attack、finalizer 还原（每发，光棱塔 99007）；直调 Zombie.TakeHpDamage 结算扩散（对该方法只挂只读前缀 CoilHitCapturePatch / PrismHitCapturePatch，分别捕获线圈链电名单与光棱塔主目标，不改参数、不抢返回值）",
       "DeviceBiteRule 改写 GlobalSetting TowerZombieAttackDevice.Params3（追加 99006/99007 的全部僵尸类型条目）",
-      "DeviceRepairRule 改写 GlobalSetting TowerDeviceRepairHpPerUnit.Params3（追加 99006/99007，每件回耐久取电锯 36004 的值）"
+      "DeviceRepairRule 改写 GlobalSetting TowerDeviceRepairHpPerUnit.Params3（追加 99006/99007，每件回耐久取电锯 36004 的值）",
+      "NuclearFuelGate 在 Furniture.OnFuelGeneratorFuelAdd prefix 内对核电站（99008）按私有辐射值表调官方 GeneratorFuelComponent.AddFuel / ItemManager.CostItem / Furniture.NotifyFuelGeneratorFuelUpdated；NuclearStorage 在 PowerManager.CalculateCapacity postfix 内把核电站电气行的 Capacity 计入全屋储电；NuclearReactor 的 InitPrefix 在表未注入时同步补表（Furniture.Initialize prefix）；NuclearReactorModel / TowerModelSupply 在 BattleResource.LoadGameObject ×3 postfix 内供应核电站 bundle 模型"
     ]
   },
   "SaveMgr": {
@@ -862,6 +983,697 @@
       "功能行 99401/动作行 99402 点击时按需注入；合成包裹(物品 99400000+家具 id、拆封动作 100000000+物品 id，克隆官方 14005/100014005)在配置表就绪时一次注入，挂点 ConfigManager.InitTowerWaveRewardTiers——<Initialize>d__256.MoveNext 的最后一次调用、全游戏唯一调用方(0x301D420)的常规方法；不挂 d__256 本体(禁挂锚点)，离线论证全调用方见 FurnitureRepack/docs spec v2.4 §3.11，2026-12-05 作者确认保持现状，两局实机无黑屏/循环；该处保留 try/catch(作者批)",
       "合成范围：RemoveFunc 非空、物品表里没有 TargetFurnitureID>0 的行指向它、BagResName 非空、SlotType≠0；启动注入不调 GetFurniturePackageItemIds(会把原版缓存表提前建好，其他 mod 晚注入的包裹行进不去)，点击时才查原版映射",
       "Reducer_Web_SelectMenu.HandleBtnClick prefix：点到 99401 且未置灰时先调 Ac_CoreUI0_ExitPlanMode/Ac_CoreUI1_ExitPlanMode.SendAction(与原版拆除分支同样两步)，再放行原函数"
+    ]
+  },
+  "CookQueue": {
+    "harmony": [
+      {
+        "type": "GameCore.HotUpdate.BaseSingleton",
+        "method": "get_Instance",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.BaseSingleton",
+        "method": "get_IsInstanceCreated",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.BattleLogicWorld",
+        "method": "get__ItemManager",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.BattleLogicWorld",
+        "method": "get__AgentManager",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.BattleLogicWorld",
+        "method": "get__PowerManager",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.BattleLogicWorld",
+        "method": "get_IsPause",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.BattleLogicWorld",
+        "method": "OnResume",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.ConfigManager",
+        "method": "Get_Config_CookingRecipe",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.ConfigManager",
+        "method": "Get_Config_Item",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.CookingTierResolver",
+        "method": "ResolveIngredientTier",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.ActionDispatcher",
+        "method": "GetLeadingRoleAgentId",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.AgentManager",
+        "method": "GetAgent",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.BaseEntity",
+        "method": "get_InstanceId",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ItemManager",
+        "method": "GetItemData",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ItemManager",
+        "method": "GetItemDataList",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ItemData",
+        "method": "get_ItemConfigId",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ItemData",
+        "method": "get_OwnerId",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ItemData",
+        "method": "get_Locked",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ItemData",
+        "method": "get_ItemCount",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ItemData",
+        "method": "get_TimeLeft",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ItemData",
+        "method": "get_UseTimes",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ItemData",
+        "method": "get_OrigBagPos",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.AgentTools",
+        "method": "GetAgentComponent<T>",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.CookingComponent",
+        "method": "GetCookFurnitureConfig",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.CookingComponent",
+        "method": "get_State",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.CookingComponent",
+        "method": "get_MatchedRecipeId",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.CookingComponent",
+        "method": "get_HasPendingProduct",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.CookingComponent",
+        "method": "GetCookingProgress",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.CookingComponent",
+        "method": "GetFuelSlots",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Config_FurnitureCook",
+        "method": "get_AllowedRecipes",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Config_FurnitureCook",
+        "method": "get_MaxFoodCount",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Config_FurnitureCook",
+        "method": "get_CookType",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Config_FurnitureCook",
+        "method": "get_SpeedRate",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Config_FurnitureCook",
+        "method": "get_CookMode",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.CookingFuelSlot",
+        "method": "get_BurnProgress",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.PowerManager",
+        "method": "IsPowerOff",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ItemManager",
+        "method": "OnCookingQuickMoveSilent",
+        "params": 3
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ItemManager",
+        "method": "TryQuickMoveItems",
+        "params": 5
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.Furniture",
+        "method": "ValidateClientRecipeIds",
+        "params": 3
+      },
+      {
+        "type": "GameCore.HotUpdate.EventDispatcherTools",
+        "method": "NotifyInstance<T1>",
+        "params": 3
+      },
+      {
+        "type": "GameCore.HotUpdate.EventDispatcherTools",
+        "method": "NotifyInstance",
+        "params": 2
+      },
+      {
+        "type": "GameCore.HotUpdate.CookingStartData",
+        "method": "set_RecipeIds",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.CookingStartData",
+        "method": "set_CookDuration",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ItemManager",
+        "method": "TryReturnCookingIngredientToBag",
+        "params": 3
+      },
+      {
+        "type": "GameCore.HotUpdate.ReduxUI.ReduxUISystem",
+        "method": "IsUIActive",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.ReduxUI.ReduxUISystem",
+        "method": "GetStateByUI",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.ReduxUI.ReduxUISystem",
+        "method": "GetWebUILayer",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.ReduxUI.State_Web_Cooking",
+        "method": "get_CurrentFurnitureId",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.ReduxUI.State_Web_Cooking",
+        "method": "get_BagTabs",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.ReduxUI.Data_Web_Cooking_BagTab",
+        "method": "get_OwnerId",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.ReduxUI.Data_Web_Cooking_BagTab",
+        "method": "get_Locked",
+        "params": 0
+      },
+      {
+        "type": "ObservableCollections.ObservableList",
+        "method": "get_Count",
+        "params": 0
+      },
+      {
+        "type": "ObservableCollections.ObservableList",
+        "method": "get_Item",
+        "params": 1
+      },
+      {
+        "type": "R3.ReactiveProperty",
+        "method": "get_Value",
+        "params": 0
+      },
+      {
+        "type": "Vuplex.WebView.BaseWebViewPrefab",
+        "method": "get_WebView",
+        "params": 0
+      },
+      {
+        "type": "Vuplex.WebView.IWebView",
+        "method": "ExecuteJavaScript",
+        "params": 2
+      },
+      {
+        "type": "GameCore.HotUpdate.ReduxUI.Ac_PopText_AddPopText",
+        "method": "SendAction",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.ReduxUI.Ac_Cooking_UIAction",
+        "method": "SendAction",
+        "params": 5
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.CookingComponent",
+        "method": "get_CookDuration",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.CookingComponent",
+        "method": "get_CookType",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.ConfigManager",
+        "method": "Get_Config_ItemSubCategory",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.GameTimeManager",
+        "method": "GetTotalSeconds",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.AgentManager",
+        "method": "GetFurnituresWithBag",
+        "params": 4
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ItemManager",
+        "method": "IsQuickStoreContainer",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ItemManager",
+        "method": "IsFridgeConfig",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ItemManager",
+        "method": "GetRemainingShelfDays",
+        "params": 3
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.FurnitureTagComponent",
+        "method": "IsRuleEmpty",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.FurnitureTagComponent",
+        "method": "TryGetPutRank",
+        "params": 5
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.Furniture",
+        "method": "RefreshPendingProductAfterWorkbenchChange",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.Furniture",
+        "method": "get_MapConfigId",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.TransformComponent",
+        "method": "get_Position",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.DropItemManager",
+        "method": "DropItemFromBagAt",
+        "params": 3
+      }
+    ],
+    "configFields": [
+      {
+        "accessor": "_Config_CookingRecipe_Dict",
+        "rowType": "Config_CookingRecipe",
+        "fields": [
+          "SpecificItems",
+          "TagCombo",
+          "Tier",
+          "CookTime",
+          "RecipeName",
+          "RecipeName_Local"
+        ]
+      },
+      {
+        "accessor": "Get_Config_Item",
+        "rowType": "Config_Item",
+        "fields": [
+          "Category",
+          "CanCook",
+          "CutProductId",
+          "SubCategory",
+          "ItemName",
+          "ItemName_Local"
+        ]
+      },
+      {
+        "accessor": "Get_Config_ItemSubCategory",
+        "rowType": "Config_ItemSubCategory",
+        "fields": [
+          "Name_Local"
+        ]
+      }
+    ],
+    "nativeSigs": [],
+    "apis": [
+      "不打 Harmony 补丁，harmony 段登记的是本 mod 直调、直读的游戏成员。枚举值（检查器核对不了）：EnumNotify_Cooking.CookingStart = 17006、CookingStop = 17008；CookingState.Idle = 0、Running = 1",
+      "只取类型、不调成员：GameCore.HotUpdate.ReduxUI.WebUI_Cooking（Il2CppType.From 后交给 ReduxUISystem.IsUIActive / GetStateByUI）；Furniture、CookingComponent 分别是 TryCast 和 GetAgentComponent 的目标类型；CookingStartData 是 new 出来只写两个字段的数据类",
+      "interop 直达的非公开成员（正式代码直调的全部 13 个）：方法 ItemManager.OnCookingQuickMoveSilent、Furniture.ValidateClientRecipeIds、CookingTierResolver.ResolveIngredientTier、ItemManager.IsQuickStoreContainer、ItemManager.IsFridge（都是 private，后三个还是 static）；字段 ConfigManager._Config_CookingRecipe_Dict、WebUILayer.canvasWebViewPrefab、BattleLogicWorld._GameTimeManager、BattleLogicWorld._DropItemManager（都是 private）；属性 BattleLogicWorld 的 IsPause / _ItemManager / _AgentManager / _PowerManager（都是 internal）。Config_FurnitureCook 行经 CookingComponent.GetCookFurnitureConfig() 取到、不经 ConfigManager，所以它的 5 个属性登记在 harmony 段",
+      "取料池读烹饪页签（2026-12-12）：State_Web_Cooking.BagTabs 是 ObservableCollections.ObservableList<Data_Web_Cooking_BagTab>，每项的 OwnerId / Locked 是 R3.ReactiveProperty<long> / R3.ReactiveProperty<bool>。队列只读（Count、索引器、Value，每 0.5 秒一次），不增删页签、不写值、不 Repush；页签由官方 RA_Open 建、CabinetEverywhere 往里补柜子。为此 csproj 多引用一个 interop 程序集 ObservableCollections.dll（R3.dll 原本就有引用）。检查器按不带泛型参数的类名登记：ObservableCollections.ObservableList<T> 登记成 ObservableCollections.ObservableList，R3.ReactiveProperty<T> 登记成 R3.ReactiveProperty",
+      "ItemManager.TryQuickMoveItems 按 dump 里的 5 参声明登记，本 mod 传 4 个参数，第 5 参 avoidMold 用默认值；CookingStartData 的 RecipeIds / CookDuration 只写不读，登记的是 set_ 访问器；泛型方法在 dump 里写成 名字<T>(，检查器要求名字后面紧跟左括号，所以 AgentTools.GetAgentComponent<T>、EventDispatcherTools.NotifyInstance<T1> 按 dump 原样带类型参数登记",
+      "字段（检查器登记不了）：GameCore.HotUpdate.ReduxUI.WebUILayer.canvasWebViewPrefab（private，类型 CanvasWebViewPrefab，经它取 WebView）",
+      "页面侧（Root 文档里的 iframe#Cooking，脚本 cookqueue.core.js / cookqueue.rows.js / cookqueue.panel.js）：全局函数 renderRecipeListFromData、showCookingModal（各包一层，撤除时换回原函数）、closeModal；State.lastRecipes 每项的 recipeId / name / craftLocked / variantCount / variantsJson，variantsJson 每项的 RecipeId / LockText / CostText；State.workbenchName",
+      "页面侧 DOM：#recipeList、.book-item（行上的 craft-locked 类名表示未解锁）、.book-nm、.recipe-variants（脚本按它的直接子节点取变体行，官方类名 .variant-row）、.variant-cost；#recipePanelTitle、#cookingSystem 是胶囊和面板的落点；#modalOverlay 的 style.display 为 flex 时关掉；加宽样式用选择器 .cooking-system:not(.hotpot-view) .right-panel，宽度 = 290 + min(100, innerWidth − 48 − 官方原状下 .cooking-system 的 offsetWidth − 12)，量的时候临时清空再还原 document.body.style.zoom，余量不大于 0 就不加宽；宽度变了才往页面窗口派发一次 resize，让官方整页适配 createViewportFit 重算，同时监听页面窗口的 resize 自己重算；不包 _fit；Root 用 display:none 收起 iframe 表示界面不可见；菜谱行（.book-item / .variant-row）上的 insuff 类名表示官方判「材料不足」、不画「填装」，本 mod 的「排队」按钮在同一种行上也不画（fillable / ready 类名只用于文档说明，脚本不读）",
+      "官方界面的烹饪状态同步（2026-12-12，Task 7 第三步）：直调 Ac_Cooking_UIAction.SendAction(Action, Progress, CookDuration, CookType, FurnitureId)，和打开烹饪界面时 AE_OpenCookingPanel.Run 那条同步是同一个动作。枚举值（检查器核对不了）：Ac_Cooking_UIAction.Action 4 = 在烹饪（Reducer_Web_Cooking.RA_UIAction 置 IsCooking 为真，并发 ResumeBattleLogic 19005），0 = 停火（IsCooking 为假，并发 PauseBattleLogic 19003），2 = 清页面的「暂停」标记并写进度和时长（只改页面状态，和官方暂停后恢复时发的那条同参数）。派发成功后 4 和 2 连发；只在烹饪界面开着、且显示的就是这台灶台时发；CookDuration / CookType 读的是灶台组件 CookingComponent 的同名属性",
+      "成品归置（2026-12-12）：出锅后台面上的物品按「带匹配标签的容器 → 冰箱 → 背包 → 丢灶台脚下」归置，全部复用官方「一键归置」的判定。候选容器取 AgentManager.GetFurnituresWithBag(0, onlyVisible: true, useHomeGroup: true, floorScope: false) 再过 ItemManager.IsQuickStoreContainer（HomeScopeHelper.IsReachableContainer：楼层地图点已解锁、所在区域已解锁）；排除别的灶台（带 CookingComponent 的家具）。带标签规则的家具（FurnitureTagComponent.IsRuleEmpty 为假）逐件用 FurnitureTagComponent.TryGetPutRank(FurnitureConfigId, Config_Item, 剩余保质期天数, out level, out specificity) 判定，等价于 FurnitureTagRules.TryGetMatchRank(TagIds, cfg, remainDays, FurnitureTagMatchPurpose.PutIn = 0, …)；按 level 升序、specificity 降序、实例 id 依次试。剩余保质期 = ItemManager.GetRemainingShelfDays(cfg, item, nowHours)，nowHours = GameTimeManager.GetTotalSeconds() / 3600（官方同款换算）。不看 FurnitureTagComponent 的 AllowRobotPut / AllowRobotTake（那是机器人权限，队列是替玩家直接放）。冰箱判定用官方 ItemManager.IsFridge（IsElectrical、ElectricalType == 1、ColdRate > 0、第四项 > 0），带标签的冰箱标签不匹配时也按冰箱再试一次。搬运用 ItemManager.TryQuickMoveItems（已登记，5 参声明、传 4 参），搬完按物品的 OwnerId 核对。剩下放不进任何容器的，先走 ItemManager.TryReturnCookingIngredientToBag 进队长背包，还留在台面的调 DropItemManager.DropItemFromBagAt(itemId, 灶台位置, 家具 MapConfigId) 丢在灶台脚下（官方领取 DoCookingProductPickup 的同款兜底）。最后调 Furniture.RefreshPendingProductAfterWorkbenchChange() 同步灶台的待领标记。枚举值（检查器核对不了）：FurnitureTagMatchPurpose.PutIn = 0、FurnitureTagRules.TagDish = 1002。官方领取 DoCookingProductPickup 和 CanMoveAllInto 归置不走，不登记（v0.1.0 起临时点检入口已删）",
+      "属性（登记在别的类名下检查器认不出）：家具的配置 id 读 BaseAgent.AgentConfigId，是基类上的属性，Furniture 行上没有单独的访问器"
+    ]
+  },
+  "DyeSpeed": {
+    "harmony": [
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.DyeConfig",
+        "method": "GetHoursPerBucket",
+        "params": 0
+      }
+    ],
+    "configFields": [],
+    "nativeSigs": []
+  },
+  "ItemOneCell": {
+    "harmony": [
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ItemManager",
+        "method": "StartBattle",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ItemManager",
+        "method": "AddItem",
+        "params": 21
+      }
+    ],
+    "configFields": [
+      {
+        "accessor": "_Config_Item_Dict",
+        "rowType": "Config_Item",
+        "fields": ["Size", "ID"]
+      },
+      {
+        "accessor": "Get_Config_Item",
+        "rowType": "Config_Item",
+        "fields": ["Size"]
+      }
+    ],
+    "nativeSigs": []
+  },
+  "StartMoney": {
+    "harmony": [
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.DifficultyTools",
+        "method": "ScaleInitMoney",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.BaseAgent",
+        "method": "Initialize",
+        "params": 6
+      }
+    ],
+    "configFields": [],
+    "nativeSigs": []
+  },
+  "ItemStack": {
+    "harmony": [
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ItemManager",
+        "method": "StartBattle",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ItemManager",
+        "method": "AddItem",
+        "params": 22
+      },
+      {
+        "type": "GameCore.HotUpdate.ItemWeightRules",
+        "method": "GetActualWeight",
+        "params": 4
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ItemManager",
+        "method": "UpdateOwnerBagWeight",
+        "params": 4
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ItemManager",
+        "method": "RemoveItemFromOwnerCache",
+        "params": 3
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ItemManager",
+        "method": "DetachItemFromOwnerCaches",
+        "params": 2
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ItemManager",
+        "method": "TryAddItemToBag",
+        "params": 20
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ItemManager",
+        "method": "FindStackableItem",
+        "params": 7
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ItemManager",
+        "method": "TryQuickMoveItem",
+        "params": 5
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ItemManager",
+        "method": "ExecuteMoveBag",
+        "params": 6
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ItemManager",
+        "method": "FindMergeTarget",
+        "params": 3
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ItemManager",
+        "method": "TryMergeIntoOwner",
+        "params": 2
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ItemManager",
+        "method": "ExecuteSmartDrop",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ItemManager",
+        "method": "ExecuteSwap",
+        "params": 2
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ItemManager",
+        "method": "MergeStacksForHub",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.ReduxUI.Reducer_Web_BackpackUI",
+        "method": "Trigger_RA_Sort",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.ReduxUI.Reducer_Web_Cooking",
+        "method": "Trigger_RA_SortBag",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.ReduxUI.Reducer_Web_ToolTable",
+        "method": "Trigger_RA_Sort",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.ReduxUI.Reducer_Web_Compressor",
+        "method": "Trigger_RA_Sort",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.ReduxUI.Reducer_Web_Shredder",
+        "method": "Trigger_RA_Sort",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.ReduxUI.Reducer_Web_DroneHub",
+        "method": "Trigger_RA_Sort",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.ReduxUI.Reducer_Web_GreenhouseBuild",
+        "method": "Trigger_RA_Sort",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.ReduxUI.Reducer_Web_HusbandryUpgrade",
+        "method": "Trigger_RA_Sort",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ItemManager",
+        "method": "TryPreSplitForCooking",
+        "params": 2
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ItemManager",
+        "method": "WouldSplitForCooking",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ItemManager",
+        "method": "UndoSplit",
+        "params": 2
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ItemManager",
+        "method": "CookingQuickMoveCore",
+        "params": 4
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.Furniture",
+        "method": "SettleCookingResult",
+        "params": 2
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.Furniture",
+        "method": "SettleHotPotResult",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.Furniture",
+        "method": "CollectBartendStock",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.Furniture",
+        "method": "CostBartendIngredients",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ItemManager",
+        "method": "ConsumeUseTimesByConfigId",
+        "params": 3
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.Furniture",
+        "method": "OnCompressorStart",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ItemManager",
+        "method": "ForceRemoveItem",
+        "params": 1
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.Furniture",
+        "method": "TryFinishBrew",
+        "params": 0
+      },
+      {
+        "type": "GameCore.HotUpdate.Battle.Logic.ItemManager",
+        "method": "ResolveConsumeReturnItems",
+        "params": 3
+      },
+      {
+        "type": "GameCore.HotUpdate.StrangerTrade.TradeValueUses",
+        "method": "Effective",
+        "params": 4
+      }
+    ],
+    "configFields": [
+      {
+        "accessor": "_Config_Item_Dict",
+        "rowType": "Config_Item",
+        "fields": [
+          "ID",
+          "StackLimit",
+          "Category",
+          "weight",
+          "Life",
+          "UseTimes",
+          "CutProductId"
+        ]
+      },
+      {
+        "accessor": "Get_Config_Item",
+        "rowType": "Config_Item",
+        "fields": [
+          "ID",
+          "StackLimit",
+          "Category",
+          "weight",
+          "Life",
+          "UseTimes",
+          "CutProductId",
+          "KeepWeightOnUse",
+          "CanBrew"
+        ]
+      }
+    ],
+    "nativeSigs": [],
+    "apis": [
+      "去重说明：37 个唯一 Harmony 靶点对应 39 处补丁挂载（ItemManager.StartBattle(1参) 由 StackTableManager prefix + WeightHooks postfix 共挂；ItemManager.ExecuteSmartDrop(1参) 由 StackDragSortHooks 与 ConsumerSafetyHooks 共挂）",
+      "ConfigManager.GetBartendIngredientByItem 用于调酒原料反查；容器负重同步直写 BagComponent(GetBagWeight/AddBagWeight/RemoveBagWeight/BagWeight/CheckOverweightBuff) 与 BagStateComponent(CurrentWeight/UpdateBagWeight)，并走 Ac_Item_RefreshAllBagViews.SendAction 刷 UI",
+      "拆分与合并直调 ItemManager.TryFindStackSplitPos / IncreaseItemCount / DecreaseItemCount / RemoveItem / SetUseTimes / RecalcOwnerWeight / GetBagCurrentWeight / SyncSingleBag / SyncBothBags / NotifyRobotDirtyOnItemChanged 与 FurnitureTagRules.GetPickCategoryId，事件通知走 EnumNotify_ItemBag(AddOrNotifyItem=3002/DelItem=3005)、EnumNotify_HotKey.HotKey_SetTextInputActive 与 EnumNotify_Camera.SetKeyboardMoveBlock",
+      "WebView 拆分弹窗经 ReduxUISystem.GetWebUILayer().canvasWebViewPrefab.WebView 注入内嵌脚本 itemstack.split.js + itemstack.split.modal.js（window.__ITEMSTACK__），经 WebUILayer.SetKeyboardEnabled 托管输入焦点，轮询 poll() 经主线程队列消费"
     ]
   }
 }

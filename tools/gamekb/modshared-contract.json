@@ -1,0 +1,23 @@
+{
+  "contractSpec": 1,
+  "verifiedGamekb": "2026-12-30_27783103",
+  "tables": [
+    {
+      "table": "Config_Bag",
+      "accessor": "_Config_Bag_Dict",
+      "cols": ["Size", "Burden", "Name_Local", "Name"],
+      "invariant": "Size 为 [宽,高] 实时直读且改后置空 ConfigManager._bagSizeSet；Burden 为快照需重读档"
+    },
+    {
+      "table": "Config_Furniture",
+      "accessor": "_Config_Furniture_Dict",
+      "cols": ["BagId", "ColdRate", "Name_Local", "Name"],
+      "invariant": "ColdRate 为腐烂速率（保鲜=1/ColdRate），仅改 BagId 命中且 ColdRate>0 的家具"
+    }
+  ],
+  "chains": [
+    "BagTable.RewriteSize/RewriteBurden -> ConfigManager._Config_Bag_Dict -> Config_Bag.Size/Burden & ConfigManager._bagSizeSet = null",
+    "BagTable.RewriteFridgeChill -> ConfigManager._Config_Furniture_Dict -> Config_Furniture.BagId/ColdRate",
+    "WelcomeTicker.Update -> BattleLogicWorld._CharacterTalkManager.EnqueueTalk(lead.InstanceId, Text) || WebGm.GetLeadingRoleModel -> AgentModel.Unit_ShowHeadTalk"
+  ]
+}
